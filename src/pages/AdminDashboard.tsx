@@ -44,7 +44,9 @@ export default function AdminDashboard() {
     else setActiveTab('overview');
   }, [location.pathname]);
 
-  useEffect(() => { fetchData(); }, []);
+  useEffect(() => {
+    fetchData();
+  }, []);
 
   const fetchData = async () => {
     setIsLoading(true);
@@ -53,10 +55,11 @@ export default function AdminDashboard() {
       const workData = await getHealthcareWorkers();
       const motherData = await getAllMothers();
       
-      // Ensure we fall back to an empty array if the backend sends undefined
-      setFacilities(facData.facilities || []);
-      setWorkers(workData.workers || []);
-      setMothers(motherData.mothers || []);
+      // Bulletproof fallback: Ensure we always set an array
+      setFacilities(facData.facilities || facData.data || (Array.isArray(facData) ? facData : []));
+      setWorkers(workData.workers || workData.data || (Array.isArray(workData) ? workData : []));
+      setMothers(motherData.mothers || motherData.data || (Array.isArray(motherData) ? motherData : []));
+      
     } catch (error) {
       console.error("Failed to fetch data", error);
     } finally {
@@ -106,9 +109,9 @@ export default function AdminDashboard() {
       if (editingFacilityId) await updateFacility(editingFacilityId, facilityForm);
       else await createFacility(facilityForm);
       setIsFacilityModalOpen(false);
-      fetchData();
+      fetchData(); // Refresh table
     } catch (error: any) {
-      alert(error.response?.data?.message || "Failed to save");
+      alert(error.response?.data?.message || "Failed to save facility");
     } finally { setIsSubmitting(false); }
   };
 
@@ -130,9 +133,9 @@ export default function AdminDashboard() {
       if (editingWorkerId) await updateWorker(editingWorkerId, workerForm);
       else await createHealthcareWorker(workerForm);
       setIsWorkerModalOpen(false);
-      fetchData();
+      fetchData(); // Refresh table
     } catch (error: any) {
-      alert(error.response?.data?.message || "Failed to save");
+      alert(error.response?.data?.message || "Failed to save worker");
     } finally { setIsSubmitting(false); }
   };
 
@@ -143,7 +146,7 @@ export default function AdminDashboard() {
       await registerPatient(patientForm);
       setPatientForm({ fullName: '', email: '', phone: '', password: '', facilityId: '' });
       setIsPatientModalOpen(false);
-      fetchData();
+      fetchData(); // Refresh table
     } catch (error: any) {
       alert(error.response?.data?.message || "Failed to register patient");
     } finally { setIsSubmitting(false); }
@@ -151,7 +154,7 @@ export default function AdminDashboard() {
 
   const handleAssignFacility = async (motherId: string, facilityId: string) => {
     if (!facilityId) return;
-    try { await assignMotherToFacility(motherId, facilityId); fetchData(); } catch (e: any) { alert("Failed to assign"); }
+    try { await assignMotherToFacility(motherId, facilityId); fetchData(); } catch (e: any) { alert("Failed to assign facility"); }
   };
 
   return (
