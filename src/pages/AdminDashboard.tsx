@@ -1,11 +1,12 @@
 import { useState, useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
-import { Building2, Stethoscope, Plus, Loader2, CheckCircle2, Activity, Pencil, Trash2 } from 'lucide-react';
+import { Building2, Stethoscope, Plus, Loader2, CheckCircle2, Activity, X, Pencil, Trash2 } from 'lucide-react';
 import { 
-  getFacilities, 
+  getFacilities, createFacility, updateFacility, deleteFacility,
   getHealthcareWorkers, deleteWorker,
-  getAllMothers, assignMotherToFacility, deleteMother,
-  deleteFacility} from '../api/admin';
+  getAllMothers, assignMotherToFacility, registerPatient, deleteMother,
+  registerAndOnboardWorker 
+} from '../api/admin';
 
 export default function AdminDashboard() {
   const location = useLocation();
@@ -17,25 +18,25 @@ export default function AdminDashboard() {
 
   const [activeTab, setActiveTab] = useState<'overview' | 'facilities' | 'workers' | 'patients'>(initialTab);
   
+  // Data States
   const [facilities, setFacilities] = useState<any[]>([]);
   const [workers, setWorkers] = useState<any[]>([]);
   const [mothers, setMothers] = useState<any[]>([]);
   const [isLoading, setIsLoading] = useState(true);
 
-  // Modals
-  const [, setIsFacilityModalOpen] = useState(false);
-  const [, setIsWorkerModalOpen] = useState(false);
-  const [, setIsPatientModalOpen] = useState(false);
-  const [] = useState(false);
+  // Modal States (Controls if the popup is visible)
+  const [isFacilityModalOpen, setIsFacilityModalOpen] = useState(false);
+  const [isWorkerModalOpen, setIsWorkerModalOpen] = useState(false);
+  const [isPatientModalOpen, setIsPatientModalOpen] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Editing States
-  const [, setEditingFacilityId] = useState<string | null>(null);
-  const [, setEditingWorkerId] = useState<string | null>(null);
+  const [editingFacilityId, setEditingFacilityId] = useState<string | null>(null);
 
-  // Forms
-  const [, setFacilityForm] = useState({ name: '', facilityType: 'HOSPITAL', address: { city: '', lga: '', state: '' }, phone: '', email: '' });
-  const [, setWorkerForm] = useState({ fullName: '', email: '', phone: '', password: '', facilityId: '', professionalRole: 'DOCTOR' });
-  const [] = useState({ fullName: '', email: '', phone: '', password: '', facilityId: '' });
+  // Form States
+  const [facilityForm, setFacilityForm] = useState({ name: '', facilityType: 'HOSPITAL', address: { city: '', lga: '', state: '' }, phone: '', email: '' });
+  const [workerForm, setWorkerForm] = useState({ fullName: '', email: '', phone: '', password: '', facilityId: '', professionalRole: 'DOCTOR' });
+  const [patientForm, setPatientForm] = useState({ fullName: '', email: '', phone: '', password: '', facilityId: '' });
 
   useEffect(() => {
     if (location.pathname.includes('facilities')) setActiveTab('facilities');
@@ -57,7 +58,6 @@ export default function AdminDashboard() {
         getAllMothers()
       ]);
 
-      // Safely parse data to prevent crashes
       const facData = results[0].status === 'fulfilled' ? results[0].value : {};
       setFacilities(Array.isArray(facData) ? facData : (facData.facilities || facData.data || []));
 
@@ -74,27 +74,17 @@ export default function AdminDashboard() {
     }
   };
 
-  // ... (Keep your handleDelete, handleSave, handleCreate functions exactly as they are)
-  const handleDeleteFacility = async (id: string) => {
-    if (window.confirm("Deactivate this facility?")) {
-      try { await deleteFacility(id); fetchData(); } catch (e: any) { alert("Failed to delete"); }
-    }
-  };
-  const handleDeleteWorker = async (id: string) => {
-    if (window.confirm("Delete this worker profile permanently?")) {
-      try { await deleteWorker(id); fetchData(); } catch (e: any) { alert("Failed to delete"); }
-    }
-  };
-  const handleDeleteMother = async (id: string) => {
-    if (window.confirm("Delete this patient permanently?")) {
-      try { await deleteMother(id); fetchData(); } catch (e: any) { alert("Failed to delete"); }
-    }
-  };
-
+  // --- FACILITY LOGIC ---
   const openFacilityModal = (facility?: any) => {
     if (facility) {
       setEditingFacilityId(facility._id);
-      setFacilityForm({ name: facility.name, facilityType: facility.facilityType, address: { city: facility.address?.city || '', lga: facility.address?.lga || '', state: facility.address?.state || '' }, phone: facility.phone, email: facility.email || '' });
+      setFacilityForm({ 
+        name: facility.name, 
+        facilityType: facility.facilityType, 
+        address: { city: facility.address?.city || '', lga: facility.address?.lga || '', state: facility.address?.state || '' }, 
+        phone: facility.phone, 
+        email: facility.email || '' 
+      });
     } else {
       setEditingFacilityId(null);
       setFacilityForm({ name: '', facilityType: 'HOSPITAL', address: { city: '', lga: '', state: '' }, phone: '', email: '' });
@@ -102,19 +92,73 @@ export default function AdminDashboard() {
     setIsFacilityModalOpen(true);
   };
 
-
-  const openWorkerModal = (worker?: any) => {
-    if (worker) {
-      setEditingWorkerId(worker._id);
-      setWorkerForm({ fullName: worker.user?.fullName || '', email: worker.user?.email || '', phone: worker.user?.phone || '', password: '', facilityId: worker.facility?._id || '', professionalRole: worker.professionalRole || 'DOCTOR' });
-    } else {
-      setEditingWorkerId(null);
-      setWorkerForm({ fullName: '', email: '', phone: '', password: '', facilityId: '', professionalRole: 'DOCTOR' });
+  const handleSaveFacility = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setIsSubmitting(true);
+    try {
+      if (editingFacilityId) {
+        await updateFacility(editingFacilityId, facilityForm);
+      } else {
+        await createFacility(facilityForm);
+      }
+      setIsFacilityModalOpen(false);
+      fetchData();
+    } catch (error: any) {
+      alert(error.response?.data?.message || "Failed to save facility");
+    } finally { 
+      setIsSubmitting(false); 
     }
-    setIsWorkerModalOpen(true);
   };
 
+  const handleDeleteFacility = async (id: string) => {
+    if (window.confirm("Deactivate this facility?")) {
+      try { await deleteFacility(id); fetchData(); } catch (e: any) { alert("Failed to delete"); }
+    }
+  };
 
+  // --- WORKER LOGIC ---
+  const handleSaveWorker = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setIsSubmitting(true);
+    try {
+      await registerAndOnboardWorker(workerForm);
+      setIsWorkerModalOpen(false);
+      setWorkerForm({ fullName: '', email: '', phone: '', password: '', facilityId: '', professionalRole: 'DOCTOR' });
+      fetchData();
+    } catch (error: any) {
+      alert(error.response?.data?.message || "Failed to register worker");
+    } finally { 
+      setIsSubmitting(false); 
+    }
+  };
+
+  const handleDeleteWorker = async (id: string) => {
+    if (window.confirm("Delete this worker profile permanently?")) {
+      try { await deleteWorker(id); fetchData(); } catch (e: any) { alert("Failed to delete"); }
+    }
+  };
+
+  // --- PATIENT LOGIC ---
+  const handleCreatePatient = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setIsSubmitting(true);
+    try {
+      await registerPatient(patientForm);
+      setPatientForm({ fullName: '', email: '', phone: '', password: '', facilityId: '' });
+      setIsPatientModalOpen(false);
+      fetchData();
+    } catch (error: any) {
+      alert(error.response?.data?.message || "Failed to register patient");
+    } finally { 
+      setIsSubmitting(false); 
+    }
+  };
+
+  const handleDeleteMother = async (id: string) => {
+    if (window.confirm("Delete this patient permanently?")) {
+      try { await deleteMother(id); fetchData(); } catch (e: any) { alert("Failed to delete"); }
+    }
+  };
 
   const handleAssignFacility = async (motherId: string, facilityId: string) => {
     if (!facilityId) return;
@@ -198,7 +242,7 @@ export default function AdminDashboard() {
       {activeTab === 'workers' && (
         <div className="space-y-4">
           <div className="flex justify-end">
-            <button onClick={() => openWorkerModal()} className="bg-mamacare-dark text-white px-6 py-2.5 rounded-lg font-medium flex items-center gap-2 hover:bg-mamacare-dark/90 shadow-md">
+            <button onClick={() => setIsWorkerModalOpen(true)} className="bg-mamacare-dark text-white px-6 py-2.5 rounded-lg font-medium flex items-center gap-2 hover:bg-mamacare-dark/90 shadow-md">
               <Plus size={18} /> Register & Onboard Worker
             </button>
           </div>
@@ -224,10 +268,7 @@ export default function AdminDashboard() {
                         {w.isVerified ? <span className="flex items-center gap-1 text-green-600 font-medium text-xs"><CheckCircle2 size={14} /> Verified</span> : <span className="text-orange-500 font-medium text-xs">Pending</span>}
                       </td>
                       <td className="px-6 py-4 text-right">
-                        <div className="flex justify-end gap-2">
-                          <button onClick={() => openWorkerModal(w)} className="text-gray-400 hover:text-blue-500 p-1"><Pencil size={18} /></button>
-                          <button onClick={() => handleDeleteWorker(w._id)} className="text-gray-400 hover:text-red-500 p-1"><Trash2 size={18} /></button>
-                        </div>
+                        <button onClick={() => handleDeleteWorker(w._id)} className="text-gray-400 hover:text-red-500 p-1"><Trash2 size={18} /></button>
                       </td>
                     </tr>
                   ))}
@@ -291,7 +332,102 @@ export default function AdminDashboard() {
         </div>
       )}
 
-      {/* ... (Keep the Modals exactly as they are in your file) ... */}
+      {/* FACILITY MODAL */}
+      {isFacilityModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div className="absolute inset-0 bg-black/40 backdrop-blur-sm" onClick={() => setIsFacilityModalOpen(false)}></div>
+          <div className="relative bg-white rounded-2xl shadow-xl w-full max-w-md p-6">
+            <div className="flex justify-between items-center mb-4">
+              <h2 className="text-lg font-bold">{editingFacilityId ? 'Edit Facility' : 'Add New Facility'}</h2>
+              <button onClick={() => setIsFacilityModalOpen(false)} className="text-gray-400 hover:text-red-500"><X size={20} /></button>
+            </div>
+            <form onSubmit={handleSaveFacility} className="space-y-4">
+              <input type="text" placeholder="Facility Name" value={facilityForm.name} onChange={e => setFacilityForm({...facilityForm, name: e.target.value})} className="w-full px-4 py-2 border rounded-lg" required />
+              <select value={facilityForm.facilityType} onChange={e => setFacilityForm({...facilityForm, facilityType: e.target.value})} className="w-full px-4 py-2 border rounded-lg bg-white">
+                <option value="HOSPITAL">Hospital</option>
+                <option value="CLINIC">Clinic</option>
+                <option value="MATERNITY_HOME">Maternity Home</option>
+              </select>
+              <div className="grid grid-cols-2 gap-4">
+                <input type="text" placeholder="City" value={facilityForm.address.city} onChange={e => setFacilityForm({...facilityForm, address: {...facilityForm.address, city: e.target.value}})} className="w-full px-4 py-2 border rounded-lg" required />
+                <input type="text" placeholder="State" value={facilityForm.address.state} onChange={e => setFacilityForm({...facilityForm, address: {...facilityForm.address, state: e.target.value}})} className="w-full px-4 py-2 border rounded-lg" required />
+              </div>
+              <input type="text" placeholder="LGA" value={facilityForm.address.lga} onChange={e => setFacilityForm({...facilityForm, address: {...facilityForm.address, lga: e.target.value}})} className="w-full px-4 py-2 border rounded-lg" required />
+              <input type="text" placeholder="Phone" value={facilityForm.phone} onChange={e => setFacilityForm({...facilityForm, phone: e.target.value})} className="w-full px-4 py-2 border rounded-lg" required />
+              <input type="email" placeholder="Email" value={facilityForm.email} onChange={e => setFacilityForm({...facilityForm, email: e.target.value})} className="w-full px-4 py-2 border rounded-lg" required />
+              <button type="submit" disabled={isSubmitting} className="w-full bg-mamacare-dark text-white py-3 rounded-lg font-semibold">
+                {isSubmitting ? 'Saving...' : (editingFacilityId ? 'Update Facility' : 'Create Facility')}
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* WORKER MODAL */}
+      {isWorkerModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div className="absolute inset-0 bg-black/40 backdrop-blur-sm" onClick={() => setIsWorkerModalOpen(false)}></div>
+          <div className="relative bg-white rounded-2xl shadow-xl w-full max-w-md p-6">
+            <div className="flex justify-between items-center mb-4">
+              <h2 className="text-lg font-bold">Register & Onboard Worker</h2>
+              <button onClick={() => setIsWorkerModalOpen(false)} className="text-gray-400 hover:text-red-500"><X size={20} /></button>
+            </div>
+            <form onSubmit={handleSaveWorker} className="space-y-4">
+              <input type="text" placeholder="Full Name" value={workerForm.fullName} onChange={e => setWorkerForm({...workerForm, fullName: e.target.value})} className="w-full px-4 py-2 border rounded-lg" required />
+              <input type="email" placeholder="Email" value={workerForm.email} onChange={e => setWorkerForm({...workerForm, email: e.target.value})} className="w-full px-4 py-2 border rounded-lg" required />
+              <input type="text" placeholder="Phone Number" value={workerForm.phone} onChange={e => setWorkerForm({...workerForm, phone: e.target.value})} className="w-full px-4 py-2 border rounded-lg" required />
+              <input type="password" placeholder="Password (min 8 chars)" value={workerForm.password} onChange={e => setWorkerForm({...workerForm, password: e.target.value})} className="w-full px-4 py-2 border rounded-lg" required />
+              <div>
+                <label className="block text-xs font-medium text-gray-600 mb-1">Assign to Facility</label>
+                <select value={workerForm.facilityId} onChange={e => setWorkerForm({...workerForm, facilityId: e.target.value})} className="w-full px-4 py-2 border rounded-lg bg-white" required>
+                  <option value="">Select a facility...</option>
+                  {facilities.map((f: any) => <option key={f._id} value={f._id}>{f.name}</option>)}
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-gray-600 mb-1">Professional Role</label>
+                <select value={workerForm.professionalRole} onChange={e => setWorkerForm({...workerForm, professionalRole: e.target.value})} className="w-full px-4 py-2 border rounded-lg bg-white">
+                  <option value="DOCTOR">Doctor</option>
+                  <option value="NURSE">Nurse</option>
+                  <option value="MIDWIFE">Midwife</option>
+                </select>
+              </div>
+              <button type="submit" disabled={isSubmitting} className="w-full bg-mamacare-dark text-white py-3 rounded-lg font-semibold mt-2">
+                {isSubmitting ? 'Processing...' : 'Register & Onboard'}
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* PATIENT MODAL */}
+      {isPatientModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div className="absolute inset-0 bg-black/40 backdrop-blur-sm" onClick={() => setIsPatientModalOpen(false)}></div>
+          <div className="relative bg-white rounded-2xl shadow-xl w-full max-w-md p-6">
+            <div className="flex justify-between items-center mb-4">
+              <h2 className="text-lg font-bold">Register New Patient</h2>
+              <button onClick={() => setIsPatientModalOpen(false)} className="text-gray-400 hover:text-red-500"><X size={20} /></button>
+            </div>
+            <form onSubmit={handleCreatePatient} className="space-y-4">
+              <input type="text" placeholder="Full Name" value={patientForm.fullName} onChange={e => setPatientForm({...patientForm, fullName: e.target.value})} className="w-full px-4 py-2 border rounded-lg" required />
+              <input type="email" placeholder="Email" value={patientForm.email} onChange={e => setPatientForm({...patientForm, email: e.target.value})} className="w-full px-4 py-2 border rounded-lg" required />
+              <input type="text" placeholder="Phone Number" value={patientForm.phone} onChange={e => setPatientForm({...patientForm, phone: e.target.value})} className="w-full px-4 py-2 border rounded-lg" required />
+              <input type="password" placeholder="Password (min 8 chars)" value={patientForm.password} onChange={e => setPatientForm({...patientForm, password: e.target.value})} className="w-full px-4 py-2 border rounded-lg" required />
+              <div>
+                <label className="block text-xs font-medium text-gray-600 mb-1">Assign to Facility *</label>
+                <select value={patientForm.facilityId} onChange={e => setPatientForm({...patientForm, facilityId: e.target.value})} className="w-full px-4 py-2 border rounded-lg bg-white" required>
+                  <option value="">Select a facility...</option>
+                  {facilities.map((f: any) => <option key={f._id} value={f._id}>{f.name}</option>)}
+                </select>
+              </div>
+              <button type="submit" disabled={isSubmitting} className="w-full bg-mamacare-dark text-white py-3 rounded-lg font-semibold">
+                {isSubmitting ? 'Registering...' : 'Register Patient'}
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
