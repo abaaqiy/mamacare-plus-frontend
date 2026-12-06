@@ -50,21 +50,39 @@ export default function AdminDashboard() {
 
   const fetchData = async () => {
     setIsLoading(true);
-    try {
-      const facData = await getFacilities();
-      const workData = await getHealthcareWorkers();
-      const motherData = await getAllMothers();
-      
-      // Bulletproof fallback: Ensure we always set an array
+    
+    // Use allSettled so if one request fails (like /mothers), the others still succeed
+    const results = await Promise.allSettled([
+      getFacilities(),
+      getHealthcareWorkers(),
+      getAllMothers()
+    ]);
+
+    // 1. Handle Facilities
+    if (results[0].status === 'fulfilled') {
+      const facData = results[0].value;
       setFacilities(facData.facilities || facData.data || (Array.isArray(facData) ? facData : []));
-      setWorkers(workData.workers || workData.data || (Array.isArray(workData) ? workData : []));
-      setMothers(motherData.mothers || motherData.data || (Array.isArray(motherData) ? motherData : []));
-      
-    } catch (error) {
-      console.error("Failed to fetch data", error);
-    } finally {
-      setIsLoading(false);
+    } else {
+      console.error("Facilities fetch failed:", results[0].reason);
     }
+
+    // 2. Handle Workers
+    if (results[1].status === 'fulfilled') {
+      const workData = results[1].value;
+      setWorkers(workData.workers || workData.data || (Array.isArray(workData) ? workData : []));
+    } else {
+      console.error("Workers fetch failed:", results[1].reason);
+    }
+
+    // 3. Handle Mothers
+    if (results[2].status === 'fulfilled') {
+      const motherData = results[2].value;
+      setMothers(motherData.mothers || motherData.data || (Array.isArray(motherData) ? motherData : []));
+    } else {
+      console.error("Mothers fetch failed:", results[2].reason);
+    }
+
+    setIsLoading(false);
   };
 
   // --- DELETE HANDLERS ---
