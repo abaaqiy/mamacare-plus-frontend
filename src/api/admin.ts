@@ -62,3 +62,31 @@ export const deleteMother = async (id: string) => {
   const response = await axiosClient.delete(`/auth/mothers/${id}`);
   return response.data;
 };
+export const registerAndOnboardWorker = async (data: {
+  fullName: string;
+  email: string;
+  phone: string;
+  password: string;
+  facilityId: string;
+  professionalRole: string;
+}) => {
+  // 1. Register the User
+  const userResponse = await axiosClient.post('/auth/register', {
+    fullName: data.fullName,
+    email: data.email,
+    phone: data.phone,
+    password: data.password,
+    role: 'HEALTH_WORKER'
+  });
+
+  const userId = userResponse.data.user.id;
+
+  // 2. Create the Healthcare Worker Profile
+  const workerResponse = await axiosClient.post('/healthcare-workers', {
+    userId: userId,
+    facilityId: data.facilityId,
+    professionalRole: data.professionalRole
+  });
+
+  return workerResponse.data;
+};

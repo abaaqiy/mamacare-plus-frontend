@@ -3,13 +3,15 @@ import { useLocation } from 'react-router-dom';
 import { Building2, Stethoscope, Plus, Loader2, CheckCircle2, Activity, X, Pencil, Trash2 } from 'lucide-react';
 import { 
   getFacilities, createFacility, updateFacility, deleteFacility,
-  getHealthcareWorkers, createHealthcareWorker, updateWorker, deleteWorker,
-  getAllMothers, assignMotherToFacility, registerPatient, deleteMother 
+  getHealthcareWorkers, updateWorker, deleteWorker,
+  getAllMothers, assignMotherToFacility, registerPatient, deleteMother,
+  registerAndOnboardWorker 
 } from '../api/admin';
 
 export default function AdminDashboard() {
   const location = useLocation();
 
+  // Determine active tab from URL
   let initialTab: 'overview' | 'facilities' | 'workers' | 'patients' = 'overview';
   if (location.pathname.includes('facilities')) initialTab = 'facilities';
   if (location.pathname.includes('workers')) initialTab = 'workers';
@@ -17,12 +19,13 @@ export default function AdminDashboard() {
 
   const [activeTab, setActiveTab] = useState<'overview' | 'facilities' | 'workers' | 'patients'>(initialTab);
   
+  // Data States
   const [facilities, setFacilities] = useState<any[]>([]);
   const [workers, setWorkers] = useState<any[]>([]);
   const [mothers, setMothers] = useState<any[]>([]);
   const [isLoading, setIsLoading] = useState(true);
 
-  // Modals & Loading
+  // Modal States
   const [isFacilityModalOpen, setIsFacilityModalOpen] = useState(false);
   const [isWorkerModalOpen, setIsWorkerModalOpen] = useState(false);
   const [isPatientModalOpen, setIsPatientModalOpen] = useState(false);
@@ -32,11 +35,12 @@ export default function AdminDashboard() {
   const [editingFacilityId, setEditingFacilityId] = useState<string | null>(null);
   const [editingWorkerId, setEditingWorkerId] = useState<string | null>(null);
 
-  // Forms
+  // Form States
   const [facilityForm, setFacilityForm] = useState({ name: '', facilityType: 'HOSPITAL', address: { city: '', lga: '', state: '' }, phone: '', email: '' });
-  const [workerForm, setWorkerForm] = useState({ userId: '', facilityId: '', professionalRole: 'DOCTOR' });
+  const [workerForm, setWorkerForm] = useState({ fullName: '', email: '', phone: '', password: '', facilityId: '', professionalRole: 'DOCTOR' });
   const [patientForm, setPatientForm] = useState({ fullName: '', email: '', phone: '', password: '', facilityId: '' });
 
+  // Tab Sync
   useEffect(() => {
     if (location.pathname.includes('facilities')) setActiveTab('facilities');
     else if (location.pathname.includes('workers')) setActiveTab('workers');
@@ -44,45 +48,29 @@ export default function AdminDashboard() {
     else setActiveTab('overview');
   }, [location.pathname]);
 
+  // Fetch Data
   useEffect(() => {
     fetchData();
   }, []);
 
   const fetchData = async () => {
     setIsLoading(true);
-    
-    // Use allSettled so if one request fails (like /mothers), the others still succeed
-    const results = await Promise.allSettled([
-      getFacilities(),
-      getHealthcareWorkers(),
-      getAllMothers()
-    ]);
+    try {
+      const results = await Promise.allSettled([
+        getFacilities(),
+        getHealthcareWorkers(),
+        getAllMothers()
+      ]);
 
-    // 1. Handle Facilities
-    if (results[0].status === 'fulfilled') {
-      const facData = results[0].value;
-      setFacilities(facData.facilities || facData.data || (Array.isArray(facData) ? facData : []));
-    } else {
-      console.error("Facilities fetch failed:", results[0].reason);
+      if (results[0].status === 'fulfilled') setFacilities(results[0].value.facilities || results[0].value.data || []);
+      if (results[1].status === 'fulfilled') setWorkers(results[1].value.workers || results[1].value.data || []);
+      if (results[2].status === 'fulfilled') setMothers(results[2].value.mothers || results[2].value.data || []);
+      
+    } catch (error) {
+      console.error("Failed to fetch data", error);
+    } finally {
+      setIsLoading(false);
     }
-
-    // 2. Handle Workers
-    if (results[1].status === 'fulfilled') {
-      const workData = results[1].value;
-      setWorkers(workData.workers || workData.data || (Array.isArray(workData) ? workData : []));
-    } else {
-      console.error("Workers fetch failed:", results[1].reason);
-    }
-
-    // 3. Handle Mothers
-    if (results[2].status === 'fulfilled') {
-      const motherData = results[2].value;
-      setMothers(motherData.mothers || motherData.data || (Array.isArray(motherData) ? motherData : []));
-    } else {
-      console.error("Mothers fetch failed:", results[2].reason);
-    }
-
-    setIsLoading(false);
   };
 
   // --- DELETE HANDLERS ---
@@ -102,16 +90,14 @@ export default function AdminDashboard() {
     }
   };
 
-  // --- SAVE HANDLERS ---
+  // --- SAVE FACILITY ---
   const openFacilityModal = (facility?: any) => {
     if (facility) {
       setEditingFacilityId(facility._id);
       setFacilityForm({ 
-        name: facility.name, 
-        facilityType: facility.facilityType, 
+        name: facility.name, facilityType: facility.facilityType, 
         address: { city: facility.address?.city || '', lga: facility.address?.lga || '', state: facility.address?.state || '' }, 
-        phone: facility.phone, 
-        email: facility.email || '' 
+        phone: facility.phone, email: facility.email || '' 
       });
     } else {
       setEditingFacilityId(null);
@@ -127,19 +113,23 @@ export default function AdminDashboard() {
       if (editingFacilityId) await updateFacility(editingFacilityId, facilityForm);
       else await createFacility(facilityForm);
       setIsFacilityModalOpen(false);
-      fetchData(); // Refresh table
+      fetchData();
     } catch (error: any) {
       alert(error.response?.data?.message || "Failed to save facility");
     } finally { setIsSubmitting(false); }
   };
 
+  // --- SAVE WORKER (Register & Onboard) ---
   const openWorkerModal = (worker?: any) => {
     if (worker) {
       setEditingWorkerId(worker._id);
-      setWorkerForm({ userId: worker.user?._id || '', facilityId: worker.facility?._id || '', professionalRole: worker.professionalRole || 'DOCTOR' });
+      setWorkerForm({ 
+        fullName: worker.user?.fullName || '', email: worker.user?.email || '', phone: worker.user?.phone || '',
+        password: '', facilityId: worker.facility?._id || '', professionalRole: worker.professionalRole || 'DOCTOR' 
+      });
     } else {
       setEditingWorkerId(null);
-      setWorkerForm({ userId: '', facilityId: '', professionalRole: 'DOCTOR' });
+      setWorkerForm({ fullName: '', email: '', phone: '', password: '', facilityId: '', professionalRole: 'DOCTOR' });
     }
     setIsWorkerModalOpen(true);
   };
@@ -148,15 +138,22 @@ export default function AdminDashboard() {
     e.preventDefault();
     setIsSubmitting(true);
     try {
-      if (editingWorkerId) await updateWorker(editingWorkerId, workerForm);
-      else await createHealthcareWorker(workerForm);
+      if (editingWorkerId) {
+        await updateWorker(editingWorkerId, {
+          facilityId: workerForm.facilityId,
+          professionalRole: workerForm.professionalRole
+        });
+      } else {
+        await registerAndOnboardWorker(workerForm);
+      }
       setIsWorkerModalOpen(false);
-      fetchData(); // Refresh table
+      fetchData();
     } catch (error: any) {
       alert(error.response?.data?.message || "Failed to save worker");
     } finally { setIsSubmitting(false); }
   };
 
+  // --- SAVE PATIENT ---
   const handleCreatePatient = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsSubmitting(true);
@@ -164,7 +161,7 @@ export default function AdminDashboard() {
       await registerPatient(patientForm);
       setPatientForm({ fullName: '', email: '', phone: '', password: '', facilityId: '' });
       setIsPatientModalOpen(false);
-      fetchData(); // Refresh table
+      fetchData();
     } catch (error: any) {
       alert(error.response?.data?.message || "Failed to register patient");
     } finally { setIsSubmitting(false); }
@@ -253,7 +250,7 @@ export default function AdminDashboard() {
         <div className="space-y-4">
           <div className="flex justify-end">
             <button onClick={() => openWorkerModal()} className="bg-mamacare-dark text-white px-6 py-2.5 rounded-lg font-medium flex items-center gap-2 hover:bg-mamacare-dark/90 shadow-md">
-              <Plus size={18} /> Onboard Worker
+              <Plus size={18} /> Register & Onboard Worker
             </button>
           </div>
           <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
@@ -382,19 +379,37 @@ export default function AdminDashboard() {
           <div className="absolute inset-0 bg-black/40 backdrop-blur-sm" onClick={() => setIsWorkerModalOpen(false)}></div>
           <div className="relative bg-white rounded-2xl shadow-xl w-full max-w-md p-6">
             <div className="flex justify-between items-center mb-4">
-              <h2 className="text-lg font-bold">{editingWorkerId ? 'Edit Worker Profile' : 'Onboard Worker'}</h2>
+              <h2 className="text-lg font-bold">{editingWorkerId ? 'Edit Worker Profile' : 'Register & Onboard Worker'}</h2>
               <button onClick={() => setIsWorkerModalOpen(false)} className="text-gray-400 hover:text-red-500"><X size={20} /></button>
             </div>
+            
             <form onSubmit={handleSaveWorker} className="space-y-4">
-              <input type="text" placeholder="User ID" value={workerForm.userId} onChange={e => setWorkerForm({...workerForm, userId: e.target.value})} className="w-full px-4 py-2 border rounded-lg" required disabled={!!editingWorkerId} />
-              <input type="text" placeholder="Facility ID" value={workerForm.facilityId} onChange={e => setWorkerForm({...workerForm, facilityId: e.target.value})} className="w-full px-4 py-2 border rounded-lg" required />
-              <select value={workerForm.professionalRole} onChange={e => setWorkerForm({...workerForm, professionalRole: e.target.value})} className="w-full px-4 py-2 border rounded-lg bg-white">
-                <option value="DOCTOR">Doctor</option>
-                <option value="NURSE">Nurse</option>
-                <option value="MIDWIFE">Midwife</option>
-              </select>
-              <button type="submit" disabled={isSubmitting} className="w-full bg-mamacare-dark text-white py-3 rounded-lg font-semibold">
-                {isSubmitting ? 'Saving...' : (editingWorkerId ? 'Update Profile' : 'Create Profile')}
+              <input type="text" placeholder="Full Name" value={workerForm.fullName} onChange={e => setWorkerForm({...workerForm, fullName: e.target.value})} className="w-full px-4 py-2 border rounded-lg" required disabled={!!editingWorkerId} />
+              <input type="email" placeholder="Email" value={workerForm.email} onChange={e => setWorkerForm({...workerForm, email: e.target.value})} className="w-full px-4 py-2 border rounded-lg" required disabled={!!editingWorkerId} />
+              <input type="text" placeholder="Phone Number" value={workerForm.phone} onChange={e => setWorkerForm({...workerForm, phone: e.target.value})} className="w-full px-4 py-2 border rounded-lg" required disabled={!!editingWorkerId} />
+              {!editingWorkerId && (
+                <input type="password" placeholder="Password (min 8 chars)" value={workerForm.password} onChange={e => setWorkerForm({...workerForm, password: e.target.value})} className="w-full px-4 py-2 border rounded-lg" required />
+              )}
+
+              <div>
+                <label className="block text-xs font-medium text-gray-600 mb-1">Assign to Facility</label>
+                <select value={workerForm.facilityId} onChange={e => setWorkerForm({...workerForm, facilityId: e.target.value})} className="w-full px-4 py-2 border rounded-lg bg-white" required>
+                  <option value="">Select a facility...</option>
+                  {facilities.map(f => <option key={f._id} value={f._id}>{f.name}</option>)}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-gray-600 mb-1">Professional Role</label>
+                <select value={workerForm.professionalRole} onChange={e => setWorkerForm({...workerForm, professionalRole: e.target.value})} className="w-full px-4 py-2 border rounded-lg bg-white">
+                  <option value="DOCTOR">Doctor</option>
+                  <option value="NURSE">Nurse</option>
+                  <option value="MIDWIFE">Midwife</option>
+                </select>
+              </div>
+
+              <button type="submit" disabled={isSubmitting} className="w-full bg-mamacare-dark text-white py-3 rounded-lg font-semibold mt-2">
+                {isSubmitting ? 'Processing...' : (editingWorkerId ? 'Update Profile' : 'Register & Onboard')}
               </button>
             </form>
           </div>
@@ -431,4 +446,4 @@ export default function AdminDashboard() {
       )}
     </div>
   );
-}
+} 
