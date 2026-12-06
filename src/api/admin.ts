@@ -90,3 +90,7 @@ export const registerAndOnboardWorker = async (data: {
 
   return workerResponse.data;
 };
+export const getAllAppointments = async () => {
+  const response = await axiosClient.get('/appointments/all');
+  return response.data;
+};

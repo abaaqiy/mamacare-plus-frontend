@@ -33,14 +33,14 @@ export default function DashboardLayout() {
 
   const isAdmin = user.role === 'ADMIN';
 
-  // Navigation Items
-  let navItems = [];
+   let navItems = [];
   if (isAdmin) {
     navItems = [
       { name: 'Overview', path: '/admin', icon: <LayoutDashboard size={18} /> },
       { name: 'Facilities', path: '/admin/facilities', icon: <Building2 size={18} /> },
       { name: 'Workers', path: '/admin/workers', icon: <Stethoscope size={18} /> },
       { name: 'Patients', path: '/admin/patients', icon: <Users size={18} /> },
+      { name: 'Appointments', path: '/admin/appointments', icon: <Calendar size={18} /> }, // <-- NEW TAB
     ];
   } else {
     navItems = [
@@ -51,6 +51,7 @@ export default function DashboardLayout() {
       { name: 'Follow-up', path: '/follow-up', icon: <CheckCircle size={18} /> },
     ];
   }
+
 
   useEffect(() => {
     if (isAdmin) return;
