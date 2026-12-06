@@ -1,14 +1,16 @@
 import axios from 'axios';
 
 const axiosClient = axios.create({
-  // Points to the backend team's local server
+  // Points to the backend team's local server or the live Render URL
   baseURL: import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000/api/v1',
   headers: {
     'Content-Type': 'application/json',
   },
+  // 60-second timeout to allow Render's free tier to wake up from sleep
+  timeout: 60000, 
 });
 
-// 1. Attach the JWT token to every request
+// 1. Automatically attach the MamaCare+ JWT token to every request
 axiosClient.interceptors.request.use(
   (config) => {
     const token = localStorage.getItem('mamacare_token');
