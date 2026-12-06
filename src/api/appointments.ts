@@ -1,5 +1,7 @@
 import axiosClient from './axiosClient';
 
+// --- Appointments ---
+
 export const getWorkerAppointments = async () => {
   const response = await axiosClient.get('/appointments/worker-appointments');
   return response.data;
@@ -10,17 +12,20 @@ export const updateAppointmentStatus = async (appointmentId: string, status: str
   return response.data;
 };
 
-export const getMyMothers = async () => {
-  const response = await axiosClient.get('/healthcare-workers/my-mothers');
-  return response.data;
-};
-
 export const markAppointmentMissed = async (appointmentId: string, missedNote: string) => {
   const response = await axiosClient.patch(`/appointments/${appointmentId}/missed`, { missedNote });
   return response.data;
 };
 
-// FIXED: Changed dueDate to dueAt
+// --- Mothers / Patients ---
+
+export const getMyMothers = async () => {
+  const response = await axiosClient.get('/healthcare-workers/my-mothers');
+  return response.data;
+};
+
+// --- Follow-ups ---
+
 export const createFollowUp = async (data: { 
   motherId: string; 
   appointmentId: string; 
@@ -29,5 +34,15 @@ export const createFollowUp = async (data: {
   notes: string; 
 }) => {
   const response = await axiosClient.post('/follow-ups', data);
+  return response.data;
+};
+
+export const getWorkerFollowUps = async () => {
+  const response = await axiosClient.get('/follow-ups/worker');
+  return response.data;
+};
+
+export const updateFollowUp = async (followUpId: string, data: { status?: string; notes?: string; dueAt?: string }) => {
+  const response = await axiosClient.patch(`/follow-ups/${followUpId}`, data);
   return response.data;
 };

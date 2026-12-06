@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import { Search, Send, MoreVertical, Loader2 } from 'lucide-react';
+import { Search, Send, MoreVertical, Paperclip, Mic, Phone, Video, CheckCheck } from 'lucide-react';
 import { getMyConversations, getConversationMessages, sendMessage, markMessagesAsRead } from '../api/messaging';
 
 export default function MessagesPage() {
@@ -7,14 +7,12 @@ export default function MessagesPage() {
   const [activeConversation, setActiveConversation] = useState<any | null>(null);
   const [messages, setMessages] = useState<any[]>([]);
   const [newMessage, setNewMessage] = useState('');
-  
   const [isLoadingChats, setIsLoadingChats] = useState(true);
   const [isLoadingMessages, setIsLoadingMessages] = useState(false);
   const [isSending, setIsSending] = useState(false);
+  const [searchTerm, setSearchTerm] = useState('');
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
-
-  // Current logged-in user ID (to align sent/received messages)
   const userString = localStorage.getItem('mamacare_user');
   const currentUser = userString ? JSON.parse(userString) : null;
 
@@ -22,7 +20,6 @@ export default function MessagesPage() {
     fetchConversations();
   }, []);
 
-  // Scroll to bottom when messages change
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages]);
@@ -48,7 +45,6 @@ export default function MessagesPage() {
     try {
       const data = await getConversationMessages(conversation._id);
       setMessages(data.messages || []);
-      // Mark as read
       await markMessagesAsRead(conversation._id);
     } catch (error) {
       console.error("Failed to fetch messages", error);
@@ -64,11 +60,9 @@ export default function MessagesPage() {
     setIsSending(true);
     try {
       const data = await sendMessage(activeConversation._id, newMessage);
-      // Append the new message locally
       setMessages(prev => [...prev, data.data]);
       setNewMessage('');
       
-      // Update the sidebar preview
       setConversations(prev => 
         prev.map(c => c._id === activeConversation._id ? { ...c, lastMessage: newMessage, lastMessageAt: new Date() } : c)
       );
@@ -79,119 +73,160 @@ export default function MessagesPage() {
     }
   };
 
+  const filteredConversations = conversations.filter(c => 
+    c.mother?.fullName?.toLowerCase().includes(searchTerm.toLowerCase())
+  );
+
   return (
-    <div className="h-[calc(100vh-8rem)] flex bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
+    <div className="max-w-[1500px] mx-auto h-[calc(100vh-140px)] flex flex-col">
       
-      {/* Chat List (Left Panel) */}
-      <div className="w-1/3 border-r border-gray-200 flex flex-col">
-        <div className="p-4 border-b border-gray-200">
-          <h2 className="text-lg font-bold text-gray-800 mb-4">Messages & Enquiries</h2>
-          <div className="relative">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={18} />
-            <input 
-              type="text" 
-              placeholder="Search messages..." 
-              className="w-full pl-10 pr-4 py-2 bg-gray-50 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-mamacare-dark"
-            />
+      {/* Page Header */}
+      <div className="mb-6">
+        <h1 className="text-2xl font-bold text-gray-800">Messages and Enquiries</h1>
+        <p className="text-sm text-gray-500 mt-1">View and manage messages and enquiries received from mothers through WhatsApp</p>
+      </div>
+
+      {/* Main 3-Column Layout */}
+      <div className="flex-1 flex gap-6 min-h-0 bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
+        
+        {/* LEFT: Message Inbox List */}
+        <div className="w-[45%] flex flex-col border-r border-gray-100">
+          <div className="p-4 border-b border-gray-100 bg-[#f8fafc]">
+            <div className="relative">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={18} />
+              <input 
+                type="text" 
+                placeholder="Search messages..." 
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                className="w-full pl-10 pr-4 py-2 bg-white border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-mamacare-dark"
+              />
+            </div>
+          </div>
+
+          <div className="flex items-center justify-between px-6 py-3 bg-[#f8fafc] border-b border-gray-100 text-xs font-bold text-gray-500 uppercase tracking-wider">
+            <span>Message Inbox</span>
+            <span>Status</span>
+          </div>
+
+          <div className="flex-1 overflow-y-auto custom-scrollbar bg-[#F4F7F6]">
+            {isLoadingChats ? (
+              <div className="p-8 text-center text-sm text-gray-400">Loading chats...</div>
+            ) : filteredConversations.length === 0 ? (
+              <div className="p-8 text-center text-sm text-gray-400">No messages found.</div>
+            ) : (
+              filteredConversations.map(chat => (
+                <div 
+                  key={chat._id} 
+                  onClick={() => handleSelectConversation(chat)}
+                  className={`flex items-center justify-between p-4 border-b border-white cursor-pointer transition-colors ${activeConversation?._id === chat._id ? 'bg-white shadow-sm' : 'hover:bg-white/50'}`}
+                >
+                  <div className="flex items-center gap-3">
+                    <div className="w-10 h-10 rounded-full bg-mamacare-dark/10 flex items-center justify-center text-mamacare-dark font-bold text-sm">
+                      {chat.mother?.fullName?.charAt(0) || 'M'}
+                    </div>
+                    <div>
+                      <p className="font-semibold text-gray-800 text-sm">{chat.mother?.fullName}</p>
+                      <p className="text-xs text-gray-500 truncate w-48">{chat.lastMessage || 'No messages yet'}</p>
+                    </div>
+                  </div>
+                  <div className="text-right">
+                    <p className="text-[10px] text-gray-400 mb-1">
+                      {chat.lastMessageAt ? new Date(chat.lastMessageAt).toLocaleTimeString([], { timeStyle: 'short' }) : ''}
+                    </p>
+                    <span className="text-[10px] font-bold text-blue-500 bg-blue-50 px-2 py-0.5 rounded-md">
+                      Resolved
+                    </span>
+                  </div>
+                </div>
+              ))
+            )}
           </div>
         </div>
 
-        <div className="flex-1 overflow-y-auto">
-          {isLoadingChats ? (
-            <div className="flex justify-center p-8 text-mamacare-dark"><Loader2 className="animate-spin" /></div>
-          ) : conversations.length === 0 ? (
-            <div className="p-8 text-center text-gray-500 text-sm">No conversations found.</div>
-          ) : (
-            conversations.map(chat => (
-              <div 
-                key={chat._id} 
-                onClick={() => handleSelectConversation(chat)}
-                className={`p-4 border-b border-gray-100 cursor-pointer transition-colors ${activeConversation?._id === chat._id ? 'bg-mamacare-bg border-l-4 border-l-mamacare-dark' : 'hover:bg-gray-50 border-l-4 border-l-transparent'}`}
-              >
-                <div className="flex justify-between items-center mb-1">
-                  {/* The mother object is populated by the backend */}
-                  <span className="font-semibold text-gray-800">{chat.mother?.fullName || 'Unknown Mother'}</span>
-                  <span className="text-xs text-gray-400">
-                    {chat.lastMessageAt ? new Date(chat.lastMessageAt).toLocaleTimeString([], { timeStyle: 'short' }) : ''}
-                  </span>
+        {/* RIGHT: WhatsApp Style Chat Interface */}
+        <div className="w-[55%] flex flex-col bg-[#e5ddd5] relative">
+          {/* Subtle Background Pattern */}
+          <div className="absolute inset-0 opacity-40 pointer-events-none" style={{ backgroundImage: 'url("https://user-images.githubusercontent.com/15075759/28719144-86dc0f70-73b1-11e7-911d-60d70fcded21.png")', backgroundSize: 'cover' }}></div>
+
+          {activeConversation ? (
+            <>
+              {/* Chat Header */}
+              <div className="relative z-10 bg-white p-4 flex items-center justify-between shadow-sm border-b border-gray-200">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-full bg-mamacare-dark flex items-center justify-center text-white font-bold">
+                    {activeConversation.mother?.fullName?.charAt(0) || 'M'}
+                  </div>
+                  <div>
+                    <h3 className="font-semibold text-gray-800 text-sm">Mama Care+</h3>
+                    <p className="text-xs text-gray-500">{activeConversation.mother?.fullName}</p>
+                  </div>
                 </div>
-                <p className="text-sm text-gray-500 truncate pr-4">
-                  {chat.lastMessage || 'No messages yet'}
-                </p>
+                <div className="flex items-center gap-4 text-gray-500">
+                  <Video size={20} className="cursor-pointer hover:text-mamacare-dark" />
+                  <Phone size={18} className="cursor-pointer hover:text-mamacare-dark" />
+                  <MoreVertical size={20} className="cursor-pointer hover:text-mamacare-dark" />
+                </div>
               </div>
-            ))
+
+              {/* Chat Messages Area */}
+              <div className="relative z-10 flex-1 p-6 overflow-y-auto space-y-4 custom-scrollbar">
+                <div className="flex justify-center mb-4">
+                  <span className="bg-white/80 text-gray-500 text-xs font-medium px-3 py-1 rounded-full shadow-sm">Today</span>
+                </div>
+
+                {isLoadingMessages ? (
+                  <div className="text-center text-gray-500 text-sm">Loading messages...</div>
+                ) : (
+                  messages.map((msg, index) => {
+                    const isMe = msg.sender?._id === currentUser?.id || msg.sender === currentUser?.id;
+                    
+                    return (
+                      <div key={index} className={`flex ${isMe ? 'justify-end' : 'justify-start'}`}>
+                        <div className={`max-w-[75%] p-3 rounded-xl shadow-sm relative ${isMe ? 'bg-[#dcf8c6] rounded-tr-none' : 'bg-white rounded-tl-none'}`}>
+                          <p className="text-sm text-gray-800">{msg.body}</p>
+                          <div className="flex justify-end items-center gap-1 mt-1">
+                            <span className="text-[10px] text-gray-500">
+                              {new Date(msg.createdAt).toLocaleTimeString([], { timeStyle: 'short' })}
+                            </span>
+                            {isMe && <CheckCheck size={14} className="text-blue-500" />}
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })
+                )}
+                <div ref={messagesEndRef} />
+              </div>
+
+              {/* Chat Input Area */}
+              <div className="relative z-10 bg-[#f0f0f0] p-3 flex items-center gap-2 border-t border-gray-200">
+                <input 
+                  type="text" 
+                  value={newMessage}
+                  onChange={(e) => setNewMessage(e.target.value)}
+                  placeholder="Message" 
+                  className="flex-1 px-4 py-2.5 bg-white border border-gray-200 rounded-full text-sm focus:outline-none"
+                  onKeyPress={(e) => e.key === 'Enter' && handleSendMessage(e)}
+                />
+                <button className="p-2 text-gray-500 hover:text-gray-700"><Paperclip size={20} /></button>
+                <button className="p-2 text-gray-500 hover:text-gray-700"><Mic size={20} /></button>
+                <button 
+                  onClick={handleSendMessage}
+                  disabled={isSending || !newMessage.trim()}
+                  className="w-10 h-10 bg-[#00765d] rounded-full flex items-center justify-center text-white hover:bg-[#005f4a] transition-colors disabled:opacity-50"
+                >
+                  <Send size={18} className="-ml-0.5" />
+                </button>
+              </div>
+            </>
+          ) : (
+            <div className="flex-1 flex items-center justify-center relative z-10">
+              <p className="text-gray-500 text-sm">Select a conversation to start messaging</p>
+            </div>
           )}
         </div>
       </div>
-
-      {/* Active Chat (Right Panel) */}
-      {activeConversation ? (
-        <div className="w-2/3 flex flex-col bg-gray-50">
-          {/* Chat Header */}
-          <div className="p-4 border-b border-gray-200 flex justify-between items-center bg-white">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 bg-mamacare-bg text-mamacare-dark rounded-full flex items-center justify-center font-bold">
-                {activeConversation.mother?.fullName?.charAt(0) || 'M'}
-              </div>
-              <div>
-                <h3 className="font-semibold text-gray-800">{activeConversation.mother?.fullName}</h3>
-                <p className="text-xs text-green-500 font-medium">Patient</p>
-              </div>
-            </div>
-            <button className="text-gray-400 hover:text-gray-600"><MoreVertical size={20} /></button>
-          </div>
-
-          {/* Chat Messages */}
-          <div className="flex-1 p-6 overflow-y-auto space-y-4">
-            {isLoadingMessages ? (
-              <div className="flex justify-center h-full items-center text-mamacare-dark"><Loader2 className="animate-spin" /></div>
-            ) : (
-              messages.map((msg, index) => {
-                // Check if the logged-in user is the sender
-                const isMe = msg.sender?._id === currentUser?.id || msg.sender === currentUser?.id;
-                
-                return (
-                  <div key={index} className={`flex gap-3 max-w-[80%] ${isMe ? 'ml-auto justify-end' : ''}`}>
-                    {!isMe && <div className="w-8 h-8 rounded-full bg-gray-300 mt-1 flex-shrink-0"></div>}
-                    
-                    <div className={`p-3 rounded-2xl shadow-sm border ${isMe ? 'bg-mamacare-dark text-white rounded-tr-none border-mamacare-dark' : 'bg-white text-gray-700 rounded-tl-none border-gray-100'}`}>
-                      <p className="text-sm">{msg.body}</p>
-                      <span className={`text-[10px] mt-1 block ${isMe ? 'text-gray-300 text-right' : 'text-gray-400'}`}>
-                        {new Date(msg.createdAt).toLocaleTimeString([], { timeStyle: 'short' })}
-                      </span>
-                    </div>
-                  </div>
-                );
-              })
-            )}
-            <div ref={messagesEndRef} />
-          </div>
-
-          {/* Chat Input */}
-          <div className="p-4 bg-white border-t border-gray-200">
-            <form onSubmit={handleSendMessage} className="flex gap-2">
-              <input 
-                type="text" 
-                value={newMessage}
-                onChange={(e) => setNewMessage(e.target.value)}
-                placeholder="Type your reply here..." 
-                className="flex-1 px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-mamacare-dark"
-              />
-              <button 
-                type="submit"
-                disabled={isSending || !newMessage.trim()}
-                className="bg-mamacare-dark hover:bg-mamacare-dark/90 disabled:opacity-50 text-white px-4 py-2.5 rounded-lg transition-colors"
-              >
-                <Send size={18} />
-              </button>
-            </form>
-          </div>
-        </div>
-      ) : (
-        <div className="w-2/3 flex items-center justify-center text-gray-400">
-          Select a conversation to start messaging
-        </div>
-      )}
     </div>
   );
 }
