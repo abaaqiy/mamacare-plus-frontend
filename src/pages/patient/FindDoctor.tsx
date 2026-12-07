@@ -30,9 +30,18 @@ export default function FindDoctor() {
     try {
       const scheduledAt = new Date(`${bookingForm.date}T${bookingForm.time}`).toISOString();
       
+      // Safely extract the facility ID
+      const facilityId = selectedDoctor.facility?._id || selectedDoctor.facility;
+
+      if (!facilityId) {
+        alert("This doctor is not linked to a facility. Cannot book.");
+        setIsBooking(false);
+        return;
+      }
+
       await axiosClient.post('/appointments', {
         healthcareWorkerId: selectedDoctor._id,
-        facilityId: selectedDoctor.facility?._id,
+        facilityId: facilityId,
         scheduledAt,
         reason: bookingForm.reason
       });
@@ -41,6 +50,7 @@ export default function FindDoctor() {
       setSelectedDoctor(null);
       setBookingForm({ date: '', time: '', reason: '' });
     } catch (error: any) {
+      console.error(error);
       alert(error.response?.data?.message || "Failed to book appointment");
     } finally {
       setIsBooking(false);
