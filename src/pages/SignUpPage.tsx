@@ -20,26 +20,23 @@ export default function SignUpPage() {
     facilityId: ''
   });
   
-  // REAL DATA STATES
   const [facilities, setFacilities] = useState<any[]>([]);
   const [isFetchingFacilities, setIsFetchingFacilities] = useState(isPatient);
-  
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [isLoading, setIsLoading] = useState(false);
 
-  // REAL API CALL
   useEffect(() => {
     if (!isPatient) return;
 
     const fetchFacilities = async () => {
       try {
         const res = await axiosClient.get('/facilities');
+        // Deep check to ensure we get an array no matter what
         const data = res.data?.facilities || res.data?.data || (Array.isArray(res.data) ? res.data : []);
         setFacilities(data);
       } catch (err) {
         console.error("Failed to load facilities", err);
-        // If API fails, we set an empty array. The UI will show "No facilities available"
         setFacilities([]); 
       } finally {
         setIsFetchingFacilities(false);
@@ -123,7 +120,7 @@ export default function SignUpPage() {
                   {isFetchingFacilities ? (
                     <option disabled>Loading facilities...</option>
                   ) : facilities.length === 0 ? (
-                    <option disabled>No facilities available</option>
+                    <option disabled>No facilities available. Please try again later.</option>
                   ) : (
                     facilities.map((f: any) => (
                       <option key={f._id} value={f._id}>{f.name} ({f.address?.city || 'Unknown'})</option>
