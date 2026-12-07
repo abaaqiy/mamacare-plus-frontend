@@ -1,0 +1,94 @@
+import { useState } from 'react';
+import { Outlet, Link, useLocation, useNavigate } from 'react-router-dom';
+import { LayoutDashboard, Search, MessageSquare, LogOut, Menu, X } from 'lucide-react';
+import logo from '../assets/mamacare-logo.png';
+
+export default function PatientLayout() {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+
+  const userString = localStorage.getItem('mamacare_user');
+  let user = { fullName: 'Patient' };
+  try { if (userString) user = JSON.parse(userString); } catch (e) {}
+
+  const navItems = [
+    { name: 'Overview', path: '/patient/dashboard', icon: <LayoutDashboard size={18} /> },
+    { name: 'Find a Doctor', path: '/patient/find-doctor', icon: <Search size={18} /> },
+    { name: 'Messages', path: '/patient/messages', icon: <MessageSquare size={18} /> },
+  ];
+
+  const handleLogout = () => {
+    localStorage.removeItem('mamacare_token');
+    localStorage.removeItem('mamacare_user');
+    navigate('/');
+  };
+
+  return (
+    <div className="min-h-screen flex flex-col bg-[#F4F7F6]">
+      <header className="bg-white px-4 md:px-8 py-4 flex items-center justify-between sticky top-0 z-40 border-b border-gray-100 shadow-sm">
+        <div className="flex items-center gap-6">
+          <button className="md:hidden p-2 text-gray-600" onClick={() => setIsMobileMenuOpen(true)}>
+            <Menu size={24} />
+          </button>
+          <img src={logo} alt="MamaCare+" className="h-10 object-contain" />
+          
+          <nav className="hidden md:flex items-center bg-[#f5f5f5] rounded-full p-1.5">
+            {navItems.map((item) => {
+              const isActive = location.pathname.includes(item.path);
+              return (
+                <Link
+                  key={item.name}
+                  to={item.path}
+                  className={`px-5 py-2 rounded-full text-sm font-medium transition-all flex items-center gap-2 ${
+                    isActive ? 'bg-[#00765d] text-white shadow-sm' : 'text-gray-500 hover:text-gray-800'
+                  }`}
+                >
+                  {item.icon} {item.name}
+                </Link>
+              );
+            })}
+          </nav>
+        </div>
+
+        <div className="flex items-center gap-4">
+          <div className="text-right hidden sm:block">
+            <p className="text-sm font-bold text-gray-900">{user.fullName}</p>
+            <p className="text-[11px] text-gray-500 uppercase tracking-wide">Patient</p>
+          </div>
+          <div className="w-10 h-10 bg-blue-500 rounded-full flex items-center justify-center text-white font-bold">
+            {user.fullName.charAt(0)}
+          </div>
+          <button onClick={handleLogout} className="p-2 text-gray-400 hover:text-red-600 transition-colors ml-2">
+            <LogOut size={20} />
+          </button>
+        </div>
+      </header>
+
+      <main className="flex-1 p-4 md:p-8">
+        <Outlet />
+      </main>
+
+      {/* Mobile Menu */}
+      {isMobileMenuOpen && (
+        <div className="fixed inset-0 z-50 flex md:hidden">
+          <div className="absolute inset-0 bg-black/50" onClick={() => setIsMobileMenuOpen(false)}></div>
+          <div className="relative w-64 bg-white h-full shadow-2xl flex flex-col">
+            <div className="p-4 border-b flex justify-between items-center">
+              <img src={logo} alt="MamaCare+" className="h-8" />
+              <button onClick={() => setIsMobileMenuOpen(false)} className="text-gray-500"><X size={24} /></button>
+            </div>
+            <nav className="flex-1 p-4 space-y-2">
+              {navItems.map((item) => (
+                <Link key={item.name} to={item.path} onClick={() => setIsMobileMenuOpen(false)}
+                  className={`flex items-center gap-3 px-4 py-3 rounded-lg font-medium transition-colors ${location.pathname.includes(item.path) ? 'bg-[#00765d] text-white' : 'text-gray-600 hover:bg-gray-100'}`}>
+                  {item.icon} {item.name}
+                </Link>
+              ))}
+            </nav>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
