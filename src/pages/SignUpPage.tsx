@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { Eye, EyeOff, Loader2 } from 'lucide-react';
 import logo from '../assets/mamacare-logo.png';
@@ -20,16 +20,34 @@ export default function SignUpPage() {
     facilityId: ''
   });
   
-  // HARDCODED FACILITIES FOR TESTING
-  const facilities = [
-    { _id: '60d5ecb54b24a03c4c8b4567', name: 'MamaCare Clinic', address: { city: 'Lagos' } },
-    { _id: '60d5ecb54b24a03c4c8b4568', name: 'Hope Hospital', address: { city: 'Abuja' } },
-    { _id: '60d5ecb54b24a03c4c8b4569', name: 'Grace Maternity', address: { city: 'Port Harcourt' } },
-  ];
-
+  // REAL DATA STATES
+  const [facilities, setFacilities] = useState<any[]>([]);
+  const [isFetchingFacilities, setIsFetchingFacilities] = useState(isPatient);
+  
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [isLoading, setIsLoading] = useState(false);
+
+  // REAL API CALL
+  useEffect(() => {
+    if (!isPatient) return;
+
+    const fetchFacilities = async () => {
+      try {
+        const res = await axiosClient.get('/facilities');
+        const data = res.data?.facilities || res.data?.data || (Array.isArray(res.data) ? res.data : []);
+        setFacilities(data);
+      } catch (err) {
+        console.error("Failed to load facilities", err);
+        // If API fails, we set an empty array. The UI will show "No facilities available"
+        setFacilities([]); 
+      } finally {
+        setIsFetchingFacilities(false);
+      }
+    };
+    
+    fetchFacilities();
+  }, [isPatient]);
 
   const handleSignUp = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -102,9 +120,15 @@ export default function SignUpPage() {
                   required
                 >
                   <option value="">Choose a clinic or hospital...</option>
-                  {facilities.map((f: any) => (
-                    <option key={f._id} value={f._id}>{f.name} ({f.address?.city})</option>
-                  ))}
+                  {isFetchingFacilities ? (
+                    <option disabled>Loading facilities...</option>
+                  ) : facilities.length === 0 ? (
+                    <option disabled>No facilities available</option>
+                  ) : (
+                    facilities.map((f: any) => (
+                      <option key={f._id} value={f._id}>{f.name} ({f.address?.city || 'Unknown'})</option>
+                    ))
+                  )}
                 </select>
               </div>
             )}
@@ -118,7 +142,7 @@ export default function SignUpPage() {
 
             <input type="password" placeholder="Confirm Password" value={formData.confirmPassword} onChange={(e) => setFormData({...formData, confirmPassword: e.target.value})} className="w-full px-4 py-3.5 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-mamacare-dark" required />
 
-            <button type="submit" disabled={isLoading} className="w-full flex items-center justify-center bg-mamacare-dark hover:bg-mamacare-dark/90 text-white font-bold py-3.5 rounded-xl shadow-lg transition-all mt-4 disabled:opacity-70">
+            <button type="submit" disabled={isLoading || (isPatient && isFetchingFacilities)} className="w-full flex items-center justify-center bg-mamacare-dark hover:bg-mamacare-dark/90 text-white font-bold py-3.5 rounded-xl shadow-lg transition-all mt-4 disabled:opacity-70">
               {isLoading ? <Loader2 className="animate-spin" size={20} /> : (isPatient ? 'Sign Up as Patient' : 'Sign Up as Doctor')}
             </button>
           </form>
