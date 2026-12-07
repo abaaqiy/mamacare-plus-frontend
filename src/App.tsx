@@ -31,11 +31,11 @@ function App() {
     <Router>
       <Routes>
         {/* ========================================== */}
-        {/* PUBLIC ROUTES */}
+        {/* PUBLIC ROUTES (No protection needed) */}
         {/* ========================================== */}
         <Route path="/" element={<RoleSelectionPage />} />
         
-        {/* Authentication */}
+        {/* Auth Routes - MUST be outside the ProtectedRoute block */}
         <Route path="/patient/login" element={<LoginPage />} />
         <Route path="/patient/signup" element={<SignUpPage />} />
         
@@ -46,7 +46,7 @@ function App() {
 
 
         {/* ========================================== */}
-        {/* PATIENT ROUTES (MOTHER) */}
+        {/* PATIENT ROUTES (MOTHER) - Protected */}
         {/* ========================================== */}
         <Route element={<ProtectedRoute allowedRoles={['MOTHER']} />}>
           <Route path="/patient" element={<PatientLayout />}>
@@ -59,7 +59,7 @@ function App() {
 
 
         {/* ========================================== */}
-        {/* DOCTOR / HEALTHCARE WORKER ROUTES */}
+        {/* DOCTOR ROUTES - Protected */}
         {/* ========================================== */}
         <Route element={<ProtectedRoute allowedRoles={['HEALTH_WORKER']} />}>
           <Route path="/doctor" element={<DashboardLayout />}>
@@ -74,7 +74,7 @@ function App() {
 
 
         {/* ========================================== */}
-        {/* ADMIN ROUTES */}
+        {/* ADMIN ROUTES - Protected */}
         {/* ========================================== */}
         <Route element={<ProtectedRoute allowedRoles={['ADMIN']} />}>
           <Route path="/admin" element={<DashboardLayout />}>
