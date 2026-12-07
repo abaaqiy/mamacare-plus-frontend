@@ -24,21 +24,9 @@ import FollowUpPage from './pages/FollowUpPage';
 // Patient Pages
 import PatientDashboard from './pages/patient/PatientDashboard';
 import FindDoctor from './pages/patient/FindDoctor';
-import PatientMessages from './pages/patient/PatientMessages'; // We will build this next
+import PatientMessages from './pages/patient/PatientMessages';
 
 function App() {
-  // Determine where the root "/" should redirect if a user is already logged in
-  const userString = localStorage.getItem('mamacare_user');
-  let userRole = null;
-  
-  try {
-    if (userString) {
-      userRole = JSON.parse(userString).role;
-    }
-  } catch (e) {
-    console.error("Failed to parse user data in App.tsx");
-  }
-
   return (
     <Router>
       <Routes>
