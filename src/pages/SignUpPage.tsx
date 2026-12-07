@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { Eye, EyeOff } from 'lucide-react';
 import logo from '../assets/mamacare-logo.png';
@@ -8,7 +8,6 @@ export default function SignUpPage() {
   const navigate = useNavigate();
   const location = useLocation();
   
-  // Determine role context
   let roleContext = 'patient';
   if (location.pathname.includes('doctor')) roleContext = 'doctor';
 
@@ -17,12 +16,29 @@ export default function SignUpPage() {
     email: '',
     phone: '',
     password: '',
-    confirmPassword: ''
+    confirmPassword: '',
+    facilityId: '' // New state for patients
   });
   
+  const [facilities, setFacilities] = useState<any[]>([]); // Store clinics
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [isLoading, setIsLoading] = useState(false);
+
+  // Fetch facilities if it's a patient signing up
+  useEffect(() => {
+    if (roleContext === 'patient') {
+      const fetchFacilities = async () => {
+        try {
+          const res = await axiosClient.get('/facilities');
+          setFacilities(res.data.facilities || []);
+        } catch (err) {
+          console.error("Failed to load facilities", err);
+        }
+      };
+      fetchFacilities();
+    }
+  }, [roleContext]);
 
   const handleSignUp = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -30,6 +46,11 @@ export default function SignUpPage() {
 
     if (formData.password !== formData.confirmPassword) {
       setError('Passwords do not match.');
+      return;
+    }
+
+    if (roleContext === 'patient' && !formData.facilityId) {
+      setError('Please select a healthcare facility.');
       return;
     }
 
@@ -43,7 +64,8 @@ export default function SignUpPage() {
         email: formData.email,
         phone: formData.phone,
         password: formData.password,
-        role: role
+        role: role,
+        facilityId: roleContext === 'patient' ? formData.facilityId : undefined // Only send for patients
       });
       
       alert("Account created successfully! Please log in.");
@@ -88,6 +110,24 @@ export default function SignUpPage() {
             <input type="email" placeholder="Email Address" value={formData.email} onChange={(e) => setFormData({...formData, email: e.target.value})} className="w-full px-4 py-3.5 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-mamacare-dark focus:bg-white transition-all" required />
             
             <input type="text" placeholder="Phone Number" value={formData.phone} onChange={(e) => setFormData({...formData, phone: e.target.value})} className="w-full px-4 py-3.5 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-mamacare-dark focus:bg-white transition-all" required />
+
+            {/* FACILITY DROPDOWN (Only for Patients) */}
+            {roleContext === 'patient' && (
+              <div>
+                <label className="block text-sm font-semibold text-gray-700 mb-2">Select Healthcare Facility</label>
+                <select 
+                  value={formData.facilityId} 
+                  onChange={(e) => setFormData({...formData, facilityId: e.target.value})}
+                  className="w-full px-4 py-3.5 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-mamacare-dark focus:bg-white transition-all"
+                  required
+                >
+                  <option value="">Choose a clinic or hospital...</option>
+                  {facilities.map((f: any) => (
+                    <option key={f._id} value={f._id}>{f.name} ({f.address?.city})</option>
+                  ))}
+                </select>
+              </div>
+            )}
             
             <div className="relative">
               <input type={showPassword ? "text" : "password"} placeholder="Password (min 8 chars)" value={formData.password} onChange={(e) => setFormData({...formData, password: e.target.value})} className="w-full px-4 py-3.5 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-mamacare-dark focus:bg-white transition-all pr-12" required />
