@@ -23,21 +23,21 @@ export default function PatientDashboard() {
 
   const getStatusBadge = (status: string) => {
     switch(status) {
-      case 'PENDING': return <span className="bg-orange-100 text-orange-700 px-2 py-1 rounded-md text-xs font-bold">Pending Doctor Approval</span>;
-      case 'ACCEPTED': return <span className="bg-green-100 text-green-700 px-2 py-1 rounded-md text-xs font-bold">Confirmed</span>;
-      case 'REJECTED': return <span className="bg-red-100 text-red-700 px-2 py-1 rounded-md text-xs font-bold">Rejected</span>;
-      default: return <span className="bg-gray-100 text-gray-700 px-2 py-1 rounded-md text-xs font-bold">{status}</span>;
+      case 'PENDING': return <span className="bg-orange-100 text-orange-700 px-2.5 py-1 rounded-md text-xs font-bold">Awaiting Doctor Approval</span>;
+      case 'ACCEPTED': return <span className="bg-green-100 text-green-700 px-2.5 py-1 rounded-md text-xs font-bold">Confirmed</span>;
+      case 'REJECTED': return <span className="bg-red-100 text-red-700 px-2.5 py-1 rounded-md text-xs font-bold">Rejected</span>;
+      default: return <span className="bg-gray-100 text-gray-700 px-2.5 py-1 rounded-md text-xs font-bold">{status}</span>;
     }
   };
 
   return (
     <div className="max-w-[1200px] mx-auto space-y-6">
-      <div className="flex justify-between items-center">
+      <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
         <div>
           <h1 className="text-2xl font-bold text-gray-800">My Health Dashboard</h1>
           <p className="text-sm text-gray-500 mt-1">Manage your appointments and health records.</p>
         </div>
-        <Link to="/patient/find-doctor" className="bg-mamacare-dark text-white px-5 py-2.5 rounded-lg font-medium flex items-center gap-2 hover:bg-mamacare-dark/90">
+        <Link to="/patient/find-doctor" className="bg-mamacare-dark text-white px-5 py-2.5 rounded-lg font-medium flex items-center gap-2 hover:bg-mamacare-dark/90 transition-colors">
           Book New Appointment <ArrowRight size={18} />
         </Link>
       </div>

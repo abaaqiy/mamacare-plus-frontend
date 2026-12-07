@@ -26,12 +26,9 @@ export default function AppointmentsPage() {
   const handleStatusUpdate = async (id: string, newStatus: string) => {
     try {
       await updateAppointmentStatus(id, newStatus);
-      // Update local state to reflect change instantly
-      setAppointments(prev => 
-        prev.map(apt => apt._id === id ? { ...apt, status: newStatus } : apt)
-      );
+      setAppointments(prev => prev.map(apt => apt._id === id ? { ...apt, status: newStatus } : apt));
       if (newStatus === 'ACCEPTED') {
-        alert("Appointment accepted! An email has been sent to the patient.");
+        alert("Appointment accepted! An email confirmation has been sent to the patient.");
       }
     } catch (error: any) {
       alert(error.response?.data?.message || "Failed to update status");
@@ -49,7 +46,6 @@ export default function AppointmentsPage() {
     return <span className={`px-2.5 py-1 rounded-full text-xs font-bold ${styles[status] || 'bg-gray-100'}`}>{status}</span>;
   };
 
-  // Filter lists
   const requests = appointments.filter(a => a.status === 'PENDING');
   const schedule = appointments.filter(a => ['ACCEPTED', 'ATTENDED', 'MISSED'].includes(a.status));
 
@@ -62,23 +58,15 @@ export default function AppointmentsPage() {
         <p className="text-sm text-gray-500 mt-1">Manage patient requests and your daily schedule.</p>
       </div>
 
-      {/* Tabs */}
       <div className="flex gap-4 border-b border-gray-200">
-        <button 
-          onClick={() => setActiveTab('requests')}
-          className={`pb-3 px-1 font-medium text-sm border-b-2 transition-colors ${activeTab === 'requests' ? 'border-mamacare-dark text-mamacare-dark' : 'border-transparent text-gray-500'}`}
-        >
+        <button onClick={() => setActiveTab('requests')} className={`pb-3 px-1 font-medium text-sm border-b-2 transition-colors ${activeTab === 'requests' ? 'border-mamacare-dark text-mamacare-dark' : 'border-transparent text-gray-500'}`}>
           Pending Requests ({requests.length})
         </button>
-        <button 
-          onClick={() => setActiveTab('schedule')}
-          className={`pb-3 px-1 font-medium text-sm border-b-2 transition-colors ${activeTab === 'schedule' ? 'border-mamacare-dark text-mamacare-dark' : 'border-transparent text-gray-500'}`}
-        >
+        <button onClick={() => setActiveTab('schedule')} className={`pb-3 px-1 font-medium text-sm border-b-2 transition-colors ${activeTab === 'schedule' ? 'border-mamacare-dark text-mamacare-dark' : 'border-transparent text-gray-500'}`}>
           My Schedule
         </button>
       </div>
 
-      {/* Table */}
       <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
         {isLoading ? (
           <div className="p-12 flex justify-center"><Loader2 className="animate-spin text-mamacare-dark" size={32} /></div>

@@ -6,7 +6,6 @@ export default function FindDoctor() {
   const [doctors, setDoctors] = useState<any[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   
-  // Booking Modal State
   const [selectedDoctor, setSelectedDoctor] = useState<any>(null);
   const [bookingForm, setBookingForm] = useState({ date: '', time: '', reason: '' });
   const [isBooking, setIsBooking] = useState(false);
@@ -38,7 +37,7 @@ export default function FindDoctor() {
         reason: bookingForm.reason
       });
       
-      alert("Appointment request sent! You will receive an email once the doctor accepts.");
+      alert("Appointment request sent! The doctor will review it.");
       setSelectedDoctor(null);
       setBookingForm({ date: '', time: '', reason: '' });
     } catch (error: any) {
@@ -72,16 +71,13 @@ export default function FindDoctor() {
                     <Stethoscope size={28} />
                   </div>
                   <div>
-                    <h3 className="font-bold text-gray-900">Dr. {doc.user?.fullName}</h3>
+                    <h3 className="font-bold text-gray-900">Dr. {doc.user?.fullName || 'Doctor'}</h3>
                     <p className="text-sm text-gray-500">{doc.professionalRole}</p>
                   </div>
                 </div>
                 <p className="text-sm text-gray-600 mb-4">Works at: <span className="font-medium text-gray-800">{doc.facility?.name || 'MamaCare Clinic'}</span></p>
               </div>
-              <button 
-                onClick={() => setSelectedDoctor(doc)}
-                className="w-full bg-mamacare-dark text-white py-2.5 rounded-lg font-medium hover:bg-mamacare-dark/90"
-              >
+              <button onClick={() => setSelectedDoctor(doc)} className="w-full bg-mamacare-dark text-white py-2.5 rounded-lg font-medium hover:bg-mamacare-dark/90 transition-colors">
                 Book Appointment
               </button>
             </div>
@@ -109,7 +105,7 @@ export default function FindDoctor() {
               </div>
               <div>
                 <label className="block text-sm font-medium mb-1">Reason for Visit</label>
-                <textarea value={bookingForm.reason} onChange={e => setBookingForm({...bookingForm, reason: e.target.value})} className="w-full px-4 py-2 border rounded-lg" rows={3} placeholder="Routine checkup, feeling unwell..." required />
+                <textarea value={bookingForm.reason} onChange={e => setBookingForm({...bookingForm, reason: e.target.value})} className="w-full px-4 py-2 border rounded-lg" rows={3} placeholder="Routine checkup..." required />
               </div>
               <button type="submit" disabled={isBooking} className="w-full bg-mamacare-dark text-white py-3 rounded-lg font-semibold mt-2">
                 {isBooking ? 'Sending Request...' : 'Send Booking Request'}
