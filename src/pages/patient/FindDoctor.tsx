@@ -24,33 +24,37 @@ export default function FindDoctor() {
     fetchDoctors();
   }, []);
 
-  const handleBook = async (e: React.FormEvent) => {
+   const handleBook = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsBooking(true);
     try {
       const scheduledAt = new Date(`${bookingForm.date}T${bookingForm.time}`).toISOString();
       
-      // Safely extract the facility ID
+      // Safely extract IDs
       const facilityId = selectedDoctor.facility?._id || selectedDoctor.facility;
-
-      if (!facilityId) {
-        alert("This doctor is not linked to a facility. Cannot book.");
-        setIsBooking(false);
-        return;
-      }
-
-      await axiosClient.post('/appointments', {
+      
+      const payload = {
         healthcareWorkerId: selectedDoctor._id,
         facilityId: facilityId,
         scheduledAt,
         reason: bookingForm.reason
-      });
+      };
+
+      console.log("SENDING BOOKING PAYLOAD:", payload);
+
+      if (!payload.facilityId) {
+        alert("Error: This doctor does not have a valid facility linked.");
+        setIsBooking(false);
+        return;
+      }
+
+      await axiosClient.post('/appointments', payload);
       
       alert("Appointment request sent! The doctor will review it.");
       setSelectedDoctor(null);
       setBookingForm({ date: '', time: '', reason: '' });
     } catch (error: any) {
-      console.error(error);
+      console.error("BOOKING ERROR:", error.response?.data);
       alert(error.response?.data?.message || "Failed to book appointment");
     } finally {
       setIsBooking(false);
