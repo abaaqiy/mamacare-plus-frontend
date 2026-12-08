@@ -22,17 +22,17 @@ export default function AttendancePage() {
     setIsLoading(true);
     try {
       const data = await getWorkerAppointments();
-      const apts = data.appointments || [];
       
       // Filter out only past appointments or those with a final status
-      const pastApts = apts.filter((apt: any) => {
-        const isPast = new Date(apt.scheduledAt) < new Date();
-        const isFinalStatus = ['COMPLETED', 'MISSED', 'CANCELLED', 'CONFIRMED'].includes(apt.status);
-        return isPast && isFinalStatus;
-      });
+      // In your fetchAttendance function:
+  const pastAppointments = (data.appointments || []).filter((apt: any) => {
+    const isPast = new Date(apt.scheduledAt) < new Date();
+    const isFinalStatus = ['ATTENDED', 'MISSED', 'CANCELLED'].includes(apt.status);
+    return isPast || isFinalStatus;
+  });
 
-      setRecords(pastApts);
-      setMissedRecords(pastApts.filter((a: any) => a.status === 'MISSED'));
+      setRecords(pastAppointments);
+      setMissedRecords(pastAppointments.filter((a: any) => a.status === 'MISSED'));
     } catch (error) {
       console.error("Failed to fetch attendance", error);
     } finally {

@@ -42,13 +42,13 @@ export default function DashboardLayout() {
       { name: 'Patients', path: '/admin/patients', icon: <Users size={18} /> },
       { name: 'Appointments', path: '/admin/appointments', icon: <Calendar size={18} /> }, // <-- NEW TAB
     ];
-  } else {
+    } else {
     navItems = [
-      { name: 'Dashboard', path: '/overview', icon: <LayoutDashboard size={18} /> },
-      { name: 'Appointments', path: '/appointments', icon: <Calendar size={18} /> },
-      { name: 'Communication', path: '/messages', icon: <MessageSquare size={18} /> },
-      { name: 'Attendance', path: '/attendance', icon: <Activity size={18} /> },
-      { name: 'Follow-up', path: '/follow-up', icon: <CheckCircle size={18} /> },
+      { name: 'Dashboard', path: '/doctor/dashboard', icon: <LayoutDashboard size={18} /> },
+      { name: 'Appointments', path: '/doctor/appointments', icon: <Calendar size={18} /> },
+      { name: 'Messages', path: '/doctor/messages', icon: <MessageSquare size={18} /> },
+      { name: 'Attendance', path: '/doctor/attendance', icon: <Activity size={18} /> },
+      { name: 'Follow-up', path: '/doctor/follow-up', icon: <CheckCircle size={18} /> },
     ];
   }
 
