@@ -11,6 +11,7 @@ import {
   FileText,
 } from 'lucide-react';
 import logo from '../assets/mamacare-logo.png';
+import { disconnectSocket } from '../api/socket';
 
 type StoredUser = { fullName?: string; [key: string]: any };
 
@@ -19,7 +20,7 @@ export default function PatientLayout() {
   const navigate = useNavigate();
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
-  // Reactive user state — updates when PatientProfile dispatches `mamacare:user-updated`
+  // Reactive user state — updates on `mamacare:user-updated` and cross-tab storage events
   const [user, setUser] = useState<StoredUser>(() => {
     try {
       const raw = localStorage.getItem('mamacare_user');
@@ -40,7 +41,7 @@ export default function PatientLayout() {
     };
 
     window.addEventListener('mamacare:user-updated', syncUser);
-    window.addEventListener('storage', syncUser); // cross-tab
+    window.addEventListener('storage', syncUser);
     return () => {
       window.removeEventListener('mamacare:user-updated', syncUser);
       window.removeEventListener('storage', syncUser);
@@ -56,6 +57,7 @@ export default function PatientLayout() {
   ];
 
   const handleLogout = () => {
+    disconnectSocket();
     localStorage.removeItem('mamacare_token');
     localStorage.removeItem('mamacare_user');
     navigate('/');

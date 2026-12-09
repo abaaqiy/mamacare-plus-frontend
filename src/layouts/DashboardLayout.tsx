@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import logo from '../assets/mamacare-logo.png';
 import { getWorkerAppointments } from '../api/appointments';
+import { disconnectSocket } from '../api/socket';
 
 type StoredUser = { fullName?: string; role?: string; [key: string]: any };
 
@@ -31,7 +32,7 @@ export default function DashboardLayout() {
   const [notifications, setNotifications] = useState<any[]>([]);
   const dropdownRef = useRef<HTMLDivElement>(null);
 
-  // Reactive user state — listens for `mamacare:user-updated` and cross-tab `storage`
+  // Reactive user state — updates on `mamacare:user-updated` and cross-tab storage events
   const [user, setUser] = useState<StoredUser>(() => {
     try {
       const raw = localStorage.getItem('mamacare_user');
@@ -116,6 +117,7 @@ export default function DashboardLayout() {
   }, []);
 
   const handleLogout = () => {
+    disconnectSocket();
     localStorage.removeItem('mamacare_token');
     localStorage.removeItem('mamacare_user');
     navigate('/');
@@ -186,7 +188,7 @@ export default function DashboardLayout() {
               </button>
 
               {isNotificationsOpen && (
-                <div className="absolute right-0 mt-2 w-80 bg-white rounded-xl shadow-xl border border-gray-200 z-50">
+                <div className="absolute right-0 mt-2 w-80 max-w-[calc(100vw-2rem)] bg-white rounded-xl shadow-xl border border-gray-200 z-50">
                   <div className="p-4 border-b border-gray-100 font-bold">
                     Notifications
                   </div>
@@ -244,6 +246,7 @@ export default function DashboardLayout() {
         <Outlet />
       </main>
 
+      {/* Mobile Menu */}
       {isMobileMenuOpen && (
         <div className="fixed inset-0 z-50 flex md:hidden">
           <div
