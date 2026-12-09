@@ -13,8 +13,15 @@ export const getConversationMessages = async (conversationId: string) => {
 };
 
 // Send a new message
-export const sendMessage = async (conversationId: string, body: string) => {
-  const response = await axiosClient.post(`/messaging/conversations/${conversationId}/messages`, { body });
+export const sendMessage = async (
+  conversationId: string,
+  body: string,
+  replyTo?: string
+) => {
+  const response = await axiosClient.post(
+    `/messaging/conversations/${conversationId}/messages`,
+    { body, replyTo }
+  );
   return response.data;
 };
 
