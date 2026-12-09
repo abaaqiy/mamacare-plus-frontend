@@ -28,44 +28,27 @@ export default function ChatInterface() {
   const isPatient = currentUser?.role === 'MOTHER';
 
   // ---- Helpers ----
-
   const getChatPartnerName = (conv: any) => {
     if (isPatient) return `Dr. ${conv.healthcareWorker?.user?.fullName || 'Doctor'}`;
     return conv.mother?.fullName || 'Patient';
   };
 
-  // Bulletproof extraction: ensures we ALWAYS grab the User._id, not the HealthcareWorker._id
   const getPartnerId = (conv: any): string | null => {
     if (!conv) return null;
     let raw: any;
-    
     if (isPatient) {
       const w = conv.healthcareWorker;
-      // Prefer nested user object if populated
-      if (w?.user) {
-        raw = w.user._id || w.user.id || w.user;
-      } 
-      // Fallback if backend populated the User directly into healthcareWorker
-      else if (w && typeof w === 'object' && w.fullName) {
-        raw = w._id || w.id;
-      } 
-      // Fallback to raw ID
-      else {
-        raw = w;
-      }
+      raw = w?.user?._id || w?.user?.id || w?.user || (w && typeof w === 'object' && w.fullName ? w._id : w);
     } else {
       const m = conv.mother;
       raw = m?._id || m?.id || m || null;
     }
-
     if (!raw) return null;
     if (typeof raw === 'object') return String(raw._id || raw.id || '');
     return String(raw);
   };
 
   const partnerId = activeConversation ? getPartnerId(activeConversation) : null;
-  
-  // Ensure we don't show ourselves as online
   const partnerIsOnline = !!partnerId && onlineUsers.has(partnerId) && partnerId !== currentUserId;
   const partnerIsTyping = !!partnerId && typingUsers.has(partnerId) && partnerId !== currentUserId;
 
@@ -132,7 +115,7 @@ export default function ChatInterface() {
     const handleConnect = () => setSocketConnected(true);
     const handleDisconnect = () => {
       setSocketConnected(false);
-      setOnlineUsers(new Set()); // Clear presence when disconnected
+      setOnlineUsers(new Set());
       setTypingUsers(new Set());
     };
 
@@ -197,9 +180,7 @@ export default function ChatInterface() {
       try {
         const data = await getConversationMessages(conversationId);
         setMessages(data.messages || []);
-      } catch {
-        /* silent */
-      }
+      } catch { /* silent */ }
     }, 10000);
 
     return () => {
@@ -271,8 +252,9 @@ export default function ChatInterface() {
 
   return (
     <div className="h-[calc(100vh-8rem)] md:h-[calc(100vh-10rem)] flex bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden relative">
+      
       {/* Sidebar */}
-      <div className={`${showSidebarClass} w-full md:w-1/3 border-r border-gray-100 flex-col`}>
+      <div className={`${showSidebarClass} w-full md:w-1/3 border-r border-gray-100 flex-col bg-white`}>
         <div className="p-4 border-b border-gray-100">
           <h2 className="text-lg font-bold text-gray-800">Messages</h2>
         </div>
@@ -287,13 +269,15 @@ export default function ChatInterface() {
             conversations.map((chat) => {
               const pid = getPartnerId(chat);
               const online = !!pid && onlineUsers.has(pid) && pid !== currentUserId;
+              const isActive = activeConversation?._id === chat._id;
+
               return (
                 <div
                   key={chat._id}
                   onClick={() => handleSelectConversation(chat)}
                   className={`p-4 border-b border-gray-50 cursor-pointer transition-colors ${
-                    activeConversation?._id === chat._id
-                      ? 'bg-mamacare-bg border-l-4 border-l-mamacare-dark'
+                    isActive
+                      ? 'bg-[#f0f7f5] border-l-4 border-l-mamacare-dark'
                       : 'hover:bg-gray-50 border-l-4 border-l-transparent'
                   }`}
                 >
@@ -303,17 +287,12 @@ export default function ChatInterface() {
                         {getChatPartnerName(chat)}
                       </span>
                       {online && (
-                        <span
-                          className="w-2 h-2 bg-green-500 rounded-full shrink-0"
-                          title="Online"
-                        />
+                        <span className="w-2 h-2 bg-green-500 rounded-full shrink-0" />
                       )}
                     </div>
                     <span className="text-[10px] text-gray-400 whitespace-nowrap">
                       {chat.lastMessageAt
-                        ? new Date(chat.lastMessageAt).toLocaleTimeString([], {
-                            timeStyle: 'short',
-                          })
+                        ? new Date(chat.lastMessageAt).toLocaleTimeString([], { timeStyle: 'short' })
                         : ''}
                     </span>
                   </div>
@@ -328,11 +307,14 @@ export default function ChatInterface() {
       </div>
 
       {/* Chat area */}
-      <div className={`${showChatClass} w-full md:w-2/3 flex-col bg-gray-50`}>
+      <div className={`${showChatClass} w-full md:w-2/3 flex-col bg-[#efeae2] relative`}>
+        {/* Subtle chat background pattern */}
+        <div className="absolute inset-0 opacity-[0.03] pointer-events-none" style={{ backgroundImage: 'url("https://user-images.githubusercontent.com/15075759/28719144-86dc0f70-73b1-11e7-911d-60d70fcded21.png")', backgroundSize: '300px' }}></div>
+
         {activeConversation ? (
           <>
             {/* Chat Header */}
-            <div className="p-3 md:p-4 border-b border-gray-200 bg-white flex items-center gap-3">
+            <div className="relative z-10 p-3 md:p-4 border-b border-gray-200 bg-white flex items-center gap-3 shadow-sm">
               <button
                 onClick={() => setActiveConversation(null)}
                 className="md:hidden p-1 -ml-1 text-gray-600 hover:text-gray-900"
@@ -344,14 +326,14 @@ export default function ChatInterface() {
                   {getChatPartnerName(activeConversation).charAt(0)}
                 </div>
                 {partnerIsOnline && (
-                  <span className="absolute bottom-0 right-0 w-3 h-3 bg-green-500 rounded-full border-2 border-white" />
+                  <span className="absolute bottom-0 right-0 w-3 h-3 bg-green-500 rounded-full border-2 border-white shadow-sm" />
                 )}
               </div>
               <div className="min-w-0 flex-1">
                 <h3 className="font-semibold text-gray-800 truncate">
                   {getChatPartnerName(activeConversation)}
                 </h3>
-                <p className="text-xs text-gray-500">
+                <p className="text-xs text-gray-500 h-4">
                   {partnerIsTyping ? (
                     <span className="text-mamacare-dark font-medium">typing…</span>
                   ) : partnerIsOnline ? (
@@ -364,74 +346,76 @@ export default function ChatInterface() {
             </div>
 
             {/* Messages List */}
-            <div className="flex-1 p-3 md:p-6 overflow-y-auto space-y-3 md:space-y-4">
+            <div className="relative z-10 flex-1 p-3 md:p-6 overflow-y-auto space-y-2 md:space-y-3">
               {isLoadingMessages ? (
                 <div className="flex justify-center h-full items-center">
                   <Loader2 className="animate-spin text-mamacare-dark" />
                 </div>
               ) : messages.length === 0 ? (
-                <div className="flex justify-center h-full items-center text-gray-400 text-sm text-center px-4">
+                <div className="flex justify-center h-full items-center text-gray-500 text-sm text-center px-4">
                   Send a message to start chatting.
                 </div>
               ) : (
                 messages.map((msg, index) => {
-                  const isMe =
-                    msg.sender?._id === currentUser?.id ||
-                    msg.sender === currentUser?.id;
+                  const isMe = msg.sender?._id === currentUser?.id || msg.sender === currentUser?.id;
                   return (
                     <div
                       key={msg._id || index}
                       className={`group flex flex-col ${isMe ? 'items-end' : 'items-start'}`}
                     >
-                      <div
-                        className={`relative max-w-[85%] md:max-w-[80%] ${
-                          isMe ? 'ml-auto' : ''
-                        }`}
-                      >
-                        {/* Reply Quote */}
+                      <div className={`relative max-w-[85%] md:max-w-[75%] ${isMe ? 'ml-auto' : ''}`}>
+                        
+                        {/* Reply Quote Nested Card */}
                         {msg.replyTo && (
                           <div
-                            className={`text-xs px-3 py-1.5 mb-1 rounded-t-lg border-l-4 ${
+                            className={`relative mb-1 mx-1 text-xs rounded-lg overflow-hidden border-l-4 shadow-sm ${
                               isMe
-                                ? 'bg-mamacare-dark/20 border-white/60 text-white/90'
-                                : 'bg-gray-200 border-mamacare-dark text-gray-700'
+                                ? 'bg-[#004d3d] border-[#66a896] text-white/90'
+                                : 'bg-gray-50 border-mamacare-dark text-gray-700'
                             }`}
                           >
-                            <p className="font-semibold truncate">
-                              {msg.replyTo.sender?.fullName || 'Message'}
-                            </p>
-                            <p className="truncate opacity-80">{msg.replyTo.body}</p>
+                            <div className="px-3 py-1.5 opacity-90">
+                              <p className={`font-semibold text-[11px] mb-0.5 ${isMe ? 'text-[#a3e2cf]' : 'text-mamacare-dark'}`}>
+                                {msg.replyTo.sender?.fullName || 'Message'}
+                              </p>
+                              <p className="line-clamp-2 leading-tight">{msg.replyTo.body}</p>
+                            </div>
                           </div>
                         )}
-                        {/* Bubble */}
+
+                        {/* Main Bubble */}
                         <div
-                          className={`p-2.5 md:p-3 rounded-2xl shadow-sm border ${
+                          className={`p-2 px-3 shadow-sm relative ${
                             isMe
-                              ? 'bg-mamacare-dark text-white rounded-tr-none border-mamacare-dark'
-                              : 'bg-white text-gray-700 rounded-tl-none border-gray-100'
+                              ? 'bg-[#00765d] text-white rounded-2xl rounded-tr-sm'
+                              : 'bg-white text-gray-800 rounded-2xl rounded-tl-sm'
                           }`}
                         >
-                          <p className="text-sm break-words">{msg.body}</p>
+                          <p className="text-[15px] leading-snug break-words pb-3">{msg.body}</p>
+                          
+                          {/* Timestamp positioned bottom-right */}
                           <span
-                            className={`text-[10px] mt-1 block ${
-                              isMe ? 'text-gray-300 text-right' : 'text-gray-400'
+                            className={`absolute bottom-1 right-2 text-[10px] ${
+                              isMe ? 'text-[#a3e2cf]' : 'text-gray-400'
                             }`}
                           >
                             {new Date(msg.createdAt).toLocaleTimeString([], {
-                              timeStyle: 'short',
+                              hour: '2-digit',
+                              minute: '2-digit',
                             })}
                           </span>
                         </div>
-                        {/* Reply Button */}
+
+                        {/* Reply Hover Action */}
                         <button
                           type="button"
                           onClick={() => {
                             setReplyTo(msg);
                             inputRef.current?.focus();
                           }}
-                          className={`absolute top-1 ${
-                            isMe ? '-left-8' : '-right-8'
-                          } opacity-0 group-hover:opacity-100 transition-opacity p-1 text-gray-400 hover:text-mamacare-dark`}
+                          className={`absolute top-1/2 -translate-y-1/2 ${
+                            isMe ? '-left-10' : '-right-10'
+                          } opacity-0 group-hover:opacity-100 transition-opacity p-1.5 text-gray-500 hover:text-mamacare-dark bg-white/80 rounded-full shadow-sm`}
                           title="Reply"
                         >
                           <Reply size={14} />
@@ -444,65 +428,60 @@ export default function ChatInterface() {
 
               {/* Typing Bubble */}
               {partnerIsTyping && (
-                <div className="flex gap-1 items-center bg-white rounded-2xl rounded-tl-none px-3 py-2 shadow-sm border border-gray-100 w-fit">
-                  <span
-                    className="w-1.5 h-1.5 bg-gray-400 rounded-full animate-bounce"
-                    style={{ animationDelay: '0ms' }}
-                  />
-                  <span
-                    className="w-1.5 h-1.5 bg-gray-400 rounded-full animate-bounce"
-                    style={{ animationDelay: '150ms' }}
-                  />
-                  <span
-                    className="w-1.5 h-1.5 bg-gray-400 rounded-full animate-bounce"
-                    style={{ animationDelay: '300ms' }}
-                  />
+                <div className="flex gap-1 items-center bg-white rounded-2xl rounded-tl-sm px-4 py-3 shadow-sm border border-gray-100 w-fit">
+                  <span className="w-1.5 h-1.5 bg-gray-400 rounded-full animate-bounce" style={{ animationDelay: '0ms' }} />
+                  <span className="w-1.5 h-1.5 bg-gray-400 rounded-full animate-bounce" style={{ animationDelay: '150ms' }} />
+                  <span className="w-1.5 h-1.5 bg-gray-400 rounded-full animate-bounce" style={{ animationDelay: '300ms' }} />
                 </div>
               )}
-              <div ref={messagesEndRef} />
+              <div ref={messagesEndRef} className="h-2" />
             </div>
 
             {/* Composer */}
-            <div className="p-3 md:p-4 bg-white border-t border-gray-200">
+            <div className="relative z-10 p-3 md:p-4 bg-[#f0f2f5] border-t border-gray-200">
               {replyTo && (
-                <div className="flex items-center justify-between gap-2 mb-2 px-3 py-2 bg-gray-100 border-l-4 border-mamacare-dark rounded">
+                <div className="flex items-center justify-between gap-2 mb-2 px-3 py-2 bg-white border-l-4 border-mamacare-dark rounded-lg shadow-sm">
                   <div className="min-w-0">
                     <p className="text-xs font-semibold text-mamacare-dark truncate">
                       Replying to {replyTo.sender?.fullName || 'message'}
                     </p>
-                    <p className="text-xs text-gray-600 truncate">{replyTo.body}</p>
+                    <p className="text-xs text-gray-500 truncate">{replyTo.body}</p>
                   </div>
                   <button
                     onClick={() => setReplyTo(null)}
-                    className="text-gray-400 hover:text-red-500 shrink-0"
+                    className="text-gray-400 hover:text-red-500 shrink-0 bg-gray-100 p-1 rounded-full"
                     type="button"
                   >
-                    <X size={16} />
+                    <X size={14} />
                   </button>
                 </div>
               )}
-              <form onSubmit={handleSendMessage} className="flex gap-2">
+              <form onSubmit={handleSendMessage} className="flex gap-2 items-end">
                 <input
                   ref={inputRef}
                   type="text"
                   value={newMessage}
                   onChange={handleInputChange}
                   placeholder="Type your message here..."
-                  className="flex-1 px-3 md:px-4 py-2.5 md:py-3 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-mamacare-dark"
+                  className="flex-1 px-4 py-2.5 bg-white border-none rounded-xl text-sm shadow-sm focus:outline-none focus:ring-2 focus:ring-mamacare-dark"
                 />
                 <button
                   type="submit"
                   disabled={isSending || !newMessage.trim()}
-                  className="bg-mamacare-dark hover:bg-mamacare-dark/90 disabled:opacity-50 text-white px-4 md:px-5 py-2.5 md:py-3 rounded-xl transition-colors flex items-center justify-center"
+                  className="bg-mamacare-dark hover:bg-mamacare-dark/90 disabled:opacity-50 text-white p-3 rounded-full shadow-sm transition-colors flex items-center justify-center shrink-0 mb-0.5"
                 >
-                  <Send size={18} />
+                  <Send size={18} className="-ml-0.5" />
                 </button>
               </form>
             </div>
           </>
         ) : (
-          <div className="flex-1 flex items-center justify-center text-gray-400 bg-gray-50 px-4 text-center">
-            Select a conversation to start messaging
+          <div className="flex-1 flex flex-col items-center justify-center text-gray-400 bg-gray-50/50 z-10 px-4 text-center">
+            <div className="w-16 h-16 bg-gray-200 rounded-full flex items-center justify-center mb-4">
+              <Send size={24} className="text-gray-400 ml-1" />
+            </div>
+            <h3 className="text-lg font-semibold text-gray-600">Your Messages</h3>
+            <p className="text-sm mt-1">Select a conversation to start messaging</p>
           </div>
         )}
       </div>
@@ -512,46 +491,18 @@ export default function ChatInterface() {
         <div className="fixed bottom-4 right-4 z-[100] bg-black/90 text-white text-xs font-mono p-3 rounded-lg shadow-xl max-w-sm">
           <div className="flex items-center justify-between mb-2 pb-2 border-b border-white/20">
             <span className="font-bold">Chat diagnostics</span>
-            <button
-              onClick={() => setDebugVisible(false)}
-              className="text-gray-400 hover:text-white"
-            >
+            <button onClick={() => setDebugVisible(false)} className="text-gray-400 hover:text-white">
               <X size={14} />
             </button>
           </div>
           <div className="space-y-1">
-            <div>
-              <span className="text-gray-400">socket.connected:</span>{' '}
-              <span className={socketConnected ? 'text-green-400' : 'text-red-400'}>
-                {String(socketConnected)}
-              </span>
-            </div>
-            <div>
-              <span className="text-gray-400">my user id:</span> {currentUserId || 'null'}
-            </div>
-            <div>
-              <span className="text-gray-400">partner id:</span> {partnerId || 'null'}
-            </div>
-            <div>
-              <span className="text-gray-400">onlineUsers ({onlineUsers.size}):</span>{' '}
-              {[...onlineUsers].join(', ') || '—'}
-            </div>
-            <div>
-              <span className="text-gray-400">typingUsers ({typingUsers.size}):</span>{' '}
-              {[...typingUsers].join(', ') || '—'}
-            </div>
-            <div>
-              <span className="text-gray-400">partnerIsOnline:</span>{' '}
-              <span className={partnerIsOnline ? 'text-green-400' : 'text-red-400'}>
-                {String(partnerIsOnline)}
-              </span>
-            </div>
-            <div>
-              <span className="text-gray-400">partnerIsTyping:</span>{' '}
-              <span className={partnerIsTyping ? 'text-green-400' : 'text-red-400'}>
-                {String(partnerIsTyping)}
-              </span>
-            </div>
+            <div><span className="text-gray-400">socket.connected:</span> <span className={socketConnected ? 'text-green-400' : 'text-red-400'}>{String(socketConnected)}</span></div>
+            <div><span className="text-gray-400">my user id:</span> {currentUserId || 'null'}</div>
+            <div><span className="text-gray-400">partner id:</span> {partnerId || 'null'}</div>
+            <div><span className="text-gray-400">onlineUsers ({onlineUsers.size}):</span> {[...onlineUsers].join(', ') || '—'}</div>
+            <div><span className="text-gray-400">typingUsers ({typingUsers.size}):</span> {[...typingUsers].join(', ') || '—'}</div>
+            <div><span className="text-gray-400">partnerIsOnline:</span> <span className={partnerIsOnline ? 'text-green-400' : 'text-red-400'}>{String(partnerIsOnline)}</span></div>
+            <div><span className="text-gray-400">partnerIsTyping:</span> <span className={partnerIsTyping ? 'text-green-400' : 'text-red-400'}>{String(partnerIsTyping)}</span></div>
           </div>
         </div>
       )}
