@@ -1,12 +1,22 @@
 import { useState, useEffect } from 'react';
-import { Calendar, Clock, CheckCircle, XCircle, Loader2 } from 'lucide-react';
-import { toast } from 'sonner'; // <-- IMPORT
+import { Calendar, Clock, CheckCircle, XCircle, Loader2, X, FileText } from 'lucide-react';
+import { toast } from 'sonner';
 import { getWorkerAppointments, updateAppointmentStatus } from '../api/appointments';
+import { createRecord } from '../api/records'; // <-- IMPORT RECORD API
 
 export default function AppointmentsPage() {
   const [appointments, setAppointments] = useState<any[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<'requests' | 'schedule'>('requests');
+
+  // Medical Record Modal States
+  const [isRecordModalOpen, setIsRecordModalOpen] = useState(false);
+  const [selectedPatient, setSelectedPatient] = useState<any>(null);
+  const [isSavingRecord, setIsSavingRecord] = useState(false);
+  const [recordForm, setRecordForm] = useState({
+    bloodPressure: '', weight: '', temperature: '', fetalHeartRate: '', 
+    gestationalAge: '', clinicalNotes: '', nextVisitDate: ''
+  });
 
   useEffect(() => {
     fetchAppointments();
@@ -29,12 +39,40 @@ export default function AppointmentsPage() {
       await updateAppointmentStatus(id, newStatus);
       setAppointments(prev => prev.map(apt => apt._id === id ? { ...apt, status: newStatus } : apt));
       if (newStatus === 'ACCEPTED') {
-        toast.success("Accepted! A chat room and email confirmation have been sent."); // <-- TOAST
+        toast.success("Accepted! A chat room and email confirmation have been sent.");
       } else {
         toast.success(`Appointment marked as ${newStatus.toLowerCase()}`);
       }
     } catch (error: any) {
-      toast.error(error.response?.data?.message || "Failed to update status"); // <-- TOAST
+      toast.error(error.response?.data?.message || "Failed to update status");
+    }
+  };
+
+  // --- RECORD LOGIC ---
+  const openRecordModal = (apt: any) => {
+    setSelectedPatient(apt);
+    setRecordForm({ 
+      bloodPressure: '', weight: '', temperature: '', fetalHeartRate: '', 
+      gestationalAge: '', clinicalNotes: '', nextVisitDate: '' 
+    });
+    setIsRecordModalOpen(true);
+  };
+
+  const handleSaveRecord = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setIsSavingRecord(true);
+    try {
+      await createRecord({
+        motherId: selectedPatient.mother._id,
+        appointmentId: selectedPatient._id,
+        ...recordForm
+      });
+      toast.success("Medical record saved successfully!");
+      setIsRecordModalOpen(false);
+    } catch (error: any) {
+      toast.error(error.response?.data?.message || "Failed to save record");
+    } finally {
+      setIsSavingRecord(false);
     }
   };
 
@@ -118,6 +156,9 @@ export default function AppointmentsPage() {
                          <button onClick={() => handleStatusUpdate(apt._id, 'MISSED')} className="text-xs bg-gray-100 text-gray-700 px-3 py-1.5 rounded-lg font-bold hover:bg-gray-200">Missed</button>
                       </div>
                     )}
+                    {apt.status === 'ATTENDED' && (
+                      <button onClick={() => openRecordModal(apt)} className="text-xs bg-purple-50 text-purple-600 px-3 py-1.5 rounded-lg font-bold hover:bg-purple-100 flex items-center gap-1 ml-auto"><FileText size={14} /> Add Record</button>
+                    )}
                   </td>
                 </tr>
               ))}
@@ -125,6 +166,58 @@ export default function AppointmentsPage() {
           </table>
         )}
       </div>
+
+      {/* --- MEDICAL RECORD MODAL --- */}
+      {isRecordModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div className="absolute inset-0 bg-black/40 backdrop-blur-sm" onClick={() => setIsRecordModalOpen(false)}></div>
+          <div className="relative bg-white rounded-2xl shadow-xl w-full max-w-2xl p-6 overflow-y-auto max-h-[90vh]">
+            <div className="flex justify-between items-center mb-4">
+              <h2 className="text-lg font-bold">Health Record for {selectedPatient?.mother?.fullName}</h2>
+              <button onClick={() => setIsRecordModalOpen(false)} className="text-gray-400 hover:text-red-500"><X size={20} /></button>
+            </div>
+            
+            <form onSubmit={handleSaveRecord} className="grid grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-medium text-gray-600 mb-1">Blood Pressure (e.g., 120/80)</label>
+                <input type="text" value={recordForm.bloodPressure} onChange={e => setRecordForm({...recordForm, bloodPressure: e.target.value})} className="w-full px-4 py-2 border rounded-lg" />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-gray-600 mb-1">Weight (kg)</label>
+                <input type="number" value={recordForm.weight} onChange={e => setRecordForm({...recordForm, weight: e.target.value})} className="w-full px-4 py-2 border rounded-lg" />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-gray-600 mb-1">Temperature (°C)</label>
+                <input type="number" value={recordForm.temperature} onChange={e => setRecordForm({...recordForm, temperature: e.target.value})} className="w-full px-4 py-2 border rounded-lg" />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-gray-600 mb-1">Fetal Heart Rate (bpm)</label>
+                <input type="number" value={recordForm.fetalHeartRate} onChange={e => setRecordForm({...recordForm, fetalHeartRate: e.target.value})} className="w-full px-4 py-2 border rounded-lg" />
+              </div>
+              <div className="col-span-2">
+                <label className="block text-xs font-medium text-gray-600 mb-1">Gestational Age (e.g., 24 weeks)</label>
+                <input type="text" value={recordForm.gestationalAge} onChange={e => setRecordForm({...recordForm, gestationalAge: e.target.value})} className="w-full px-4 py-2 border rounded-lg" />
+              </div>
+              <div className="col-span-2">
+                <label className="block text-xs font-medium text-gray-600 mb-1">Clinical Notes</label>
+                <textarea value={recordForm.clinicalNotes} onChange={e => setRecordForm({...recordForm, clinicalNotes: e.target.value})} className="w-full px-4 py-2 border rounded-lg" rows={3} />
+              </div>
+              <div className="col-span-2">
+                <label className="block text-xs font-medium text-gray-600 mb-1">Next Visit Date</label>
+                <input type="date" value={recordForm.nextVisitDate} onChange={e => setRecordForm({...recordForm, nextVisitDate: e.target.value})} className="w-full px-4 py-2 border rounded-lg" />
+              </div>
+              
+              <div className="col-span-2 flex justify-end gap-3 mt-4 border-t border-gray-100 pt-4">
+                <button type="button" onClick={() => setIsRecordModalOpen(false)} className="px-6 py-2 border rounded-lg font-medium text-gray-700 hover:bg-gray-50">Cancel</button>
+                <button type="submit" disabled={isSavingRecord} className="px-6 py-2 bg-mamacare-dark text-white rounded-lg font-medium hover:bg-mamacare-dark/90 disabled:opacity-50 flex items-center gap-2">
+                  {isSavingRecord ? <Loader2 className="animate-spin" size={18} /> : null}
+                  Save Record
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

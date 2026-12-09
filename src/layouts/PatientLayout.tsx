@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Outlet, Link, useLocation, useNavigate } from 'react-router-dom';
 import { LayoutDashboard, Search, MessageSquare, LogOut, Menu, X, User } from 'lucide-react';
 import logo from '../assets/mamacare-logo.png';
+import { FileText } from 'lucide-react';
 
 
 export default function PatientLayout() {
@@ -17,6 +18,7 @@ export default function PatientLayout() {
   { name: 'Overview', path: '/patient/dashboard', icon: <LayoutDashboard size={18} /> },
   { name: 'Find a Doctor', path: '/patient/find-doctor', icon: <Search size={18} /> },
   { name: 'Messages', path: '/patient/messages', icon: <MessageSquare size={18} /> },
+  { name: 'Health Records', path: '/patient/records', icon: <FileText size={18} /> },
   { name: 'My Profile', path: '/patient/profile', icon: <User size={18} /> }, // <-- NEW
 ];
 
