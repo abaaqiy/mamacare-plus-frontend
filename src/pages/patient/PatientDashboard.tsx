@@ -34,9 +34,7 @@ export default function PatientDashboard() {
     setCancellingId(id);
     try {
       await cancelAppointment(id);
-      setAppointments((prev) =>
-        prev.map((a) => (a._id === id ? { ...a, status: 'CANCELLED' } : a))
-      );
+      setAppointments((prev) => prev.map((a) => (a._id === id ? { ...a, status: 'CANCELLED' } : a)));
       toast.success('Appointment cancelled');
     } catch (error: any) {
       toast.error(error.response?.data?.message || 'Failed to cancel appointment');
@@ -47,36 +45,11 @@ export default function PatientDashboard() {
 
   const getStatusBadge = (status: string) => {
     switch (status) {
-      case 'PENDING':
-        return (
-          <span className="bg-orange-100 text-orange-700 px-2.5 py-1 rounded-md text-xs font-bold">
-            Awaiting Doctor Approval
-          </span>
-        );
-      case 'ACCEPTED':
-        return (
-          <span className="bg-green-100 text-green-700 px-2.5 py-1 rounded-md text-xs font-bold">
-            Confirmed
-          </span>
-        );
-      case 'REJECTED':
-        return (
-          <span className="bg-red-100 text-red-700 px-2.5 py-1 rounded-md text-xs font-bold">
-            Rejected
-          </span>
-        );
-      case 'CANCELLED':
-        return (
-          <span className="bg-gray-100 text-gray-700 px-2.5 py-1 rounded-md text-xs font-bold">
-            Cancelled
-          </span>
-        );
-      default:
-        return (
-          <span className="bg-gray-100 text-gray-700 px-2.5 py-1 rounded-md text-xs font-bold">
-            {status}
-          </span>
-        );
+      case 'PENDING': return <span className="bg-orange-100 text-orange-700 px-2 py-1 rounded-md text-[10px] md:text-xs font-bold whitespace-nowrap">Awaiting Approval</span>;
+      case 'ACCEPTED': return <span className="bg-green-100 text-green-700 px-2 py-1 rounded-md text-[10px] md:text-xs font-bold whitespace-nowrap">Confirmed</span>;
+      case 'REJECTED': return <span className="bg-red-100 text-red-700 px-2 py-1 rounded-md text-[10px] md:text-xs font-bold whitespace-nowrap">Rejected</span>;
+      case 'CANCELLED': return <span className="bg-gray-100 text-gray-700 px-2 py-1 rounded-md text-[10px] md:text-xs font-bold whitespace-nowrap">Cancelled</span>;
+      default: return <span className="bg-gray-100 text-gray-700 px-2 py-1 rounded-md text-[10px] md:text-xs font-bold">{status}</span>;
     }
   };
 
@@ -84,73 +57,46 @@ export default function PatientDashboard() {
 
   return (
     <div className="max-w-[1200px] mx-auto space-y-6">
+      {/* Header - Stacks on mobile */}
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-gray-800">My Health Dashboard</h1>
-          <p className="text-sm text-gray-500 mt-1">
-            Manage your appointments and health records.
-          </p>
+          <h1 className="text-xl md:text-2xl font-bold text-gray-800">My Dashboard</h1>
+          <p className="text-xs md:text-sm text-gray-500 mt-1">Manage your appointments and records.</p>
         </div>
-        <Link
-          to="/patient/find-doctor"
-          className="bg-mamacare-dark text-white px-5 py-2.5 rounded-lg font-medium flex items-center gap-2 hover:bg-mamacare-dark/90 transition-colors"
-        >
-          Book New Appointment <ArrowRight size={18} />
+        <Link to="/patient/find-doctor" className="w-full md:w-auto bg-mamacare-dark text-white px-5 py-2.5 rounded-lg text-sm font-medium flex items-center justify-center gap-2 hover:bg-mamacare-dark/90 transition-colors">
+          Book Appointment <ArrowRight size={16} />
         </Link>
       </div>
 
-      {/* Appointments */}
-      <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-6">
-        <h2 className="text-lg font-bold text-gray-800 mb-4">My Appointments</h2>
-
+      <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-4 md:p-6">
+        <h2 className="text-base md:text-lg font-bold text-gray-800 mb-4">My Appointments</h2>
+        
         {isLoading ? (
-          <div className="p-8 flex justify-center">
-            <Loader2 className="animate-spin text-mamacare-dark" />
-          </div>
+          <div className="p-8 flex justify-center"><Loader2 className="animate-spin text-mamacare-dark" /></div>
         ) : appointments.length === 0 ? (
-          <div className="p-8 text-center text-gray-500">
-            You have no appointments yet. Book one to get started!
-          </div>
+          <div className="p-8 text-center text-gray-500 text-sm">You have no appointments yet.</div>
         ) : (
           <div className="space-y-4">
             {appointments.map((apt) => (
-              <div
-                key={apt._id}
-                className="border border-gray-100 rounded-xl p-4 flex flex-col md:flex-row justify-between items-start md:items-center gap-4 hover:shadow-md transition-shadow"
-              >
-                <div>
-                  <h3 className="font-bold text-gray-900">
-                    Dr. {apt.healthcareWorker?.user?.fullName || 'Doctor'}
-                  </h3>
-                  <p className="text-sm text-gray-500">
-                    {apt.facility?.name || 'MamaCare Clinic'}
-                  </p>
-                  <p className="text-sm font-medium text-gray-700 mt-2">
-                    Reason: {apt.reason}
-                  </p>
+              <div key={apt._id} className="border border-gray-100 rounded-xl p-4 flex flex-col md:flex-row justify-between items-start md:items-center gap-4 hover:shadow-md transition-shadow">
+                <div className="w-full md:w-auto">
+                  <h3 className="font-bold text-sm md:text-base text-gray-900">Dr. {apt.healthcareWorker?.user?.fullName || 'Doctor'}</h3>
+                  <p className="text-xs md:text-sm text-gray-500">{apt.facility?.name || 'MamaCare Clinic'}</p>
+                  <p className="text-xs md:text-sm font-medium text-gray-700 mt-2">Reason: {apt.reason}</p>
                 </div>
-                <div className="flex flex-col md:items-end gap-2">
-                  <div className="flex items-center gap-4 text-sm text-gray-600 bg-gray-50 px-3 py-1.5 rounded-lg">
-                    <span className="flex items-center gap-1">
-                      <Calendar size={14} /> {new Date(apt.scheduledAt).toLocaleDateString()}
-                    </span>
-                    <span className="flex items-center gap-1">
-                      <Clock size={14} />{' '}
-                      {new Date(apt.scheduledAt).toLocaleTimeString([], {
-                        timeStyle: 'short',
-                      })}
-                    </span>
+                <div className="flex flex-col md:items-end gap-2 w-full md:w-auto border-t md:border-t-0 pt-3 md:pt-0 mt-2 md:mt-0">
+                  <div className="flex items-center gap-4 text-xs md:text-sm text-gray-600 bg-gray-50 px-3 py-1.5 rounded-lg w-full md:w-auto justify-center md:justify-start">
+                    <span className="flex items-center gap-1"><Calendar size={14} /> {new Date(apt.scheduledAt).toLocaleDateString()}</span>
+                    <span className="flex items-center gap-1"><Clock size={14} /> {new Date(apt.scheduledAt).toLocaleTimeString([], { timeStyle: 'short' })}</span>
                   </div>
-                  {getStatusBadge(apt.status)}
-                  {(apt.status === 'PENDING' || apt.status === 'ACCEPTED') && (
-                    <button
-                      onClick={() => handleCancel(apt._id)}
-                      disabled={cancellingId === apt._id}
-                      className="text-xs font-semibold text-red-600 hover:text-red-700 hover:underline disabled:opacity-50"
-                    >
-                      {cancellingId === apt._id ? 'Cancelling…' : 'Cancel Appointment'}
-                    </button>
-                  )}
+                  <div className="flex justify-between md:justify-end items-center w-full gap-2">
+                    {getStatusBadge(apt.status)}
+                    {(apt.status === 'PENDING' || apt.status === 'ACCEPTED') && (
+                      <button onClick={() => handleCancel(apt._id)} disabled={cancellingId === apt._id} className="text-[10px] md:text-xs font-semibold text-red-600 hover:underline">
+                        {cancellingId === apt._id ? 'Cancelling…' : 'Cancel'}
+                      </button>
+                    )}
+                  </div>
                 </div>
               </div>
             ))}
@@ -158,44 +104,23 @@ export default function PatientDashboard() {
         )}
       </div>
 
-      {/* Doctor Reminders (Follow-ups) */}
       {!isLoading && pendingFollowUps.length > 0 && (
-        <div className="bg-amber-50 border border-amber-200 rounded-2xl p-6">
-          <h2 className="text-lg font-bold text-amber-900 mb-4">Doctor Reminders</h2>
+        <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 md:p-6">
+          <h2 className="text-base md:text-lg font-bold text-amber-900 mb-4">Doctor Reminders</h2>
           <div className="space-y-3">
             {pendingFollowUps.map((f) => (
-              <div
-                key={f._id}
-                className="bg-white border border-amber-100 rounded-xl p-4 flex flex-col md:flex-row justify-between gap-2"
-              >
+              <div key={f._id} className="bg-white border border-amber-100 rounded-xl p-4 flex flex-col md:flex-row justify-between gap-2">
                 <div>
-                  <p className="font-semibold text-gray-800">
-                    Dr. {f.healthcareWorker?.user?.fullName || 'Doctor'} —{' '}
-                    {f.healthcareWorker?.professionalRole || 'Care Provider'}
-                  </p>
-                  <p className="text-sm text-gray-600 mt-1">{f.reason}</p>
-                  {f.notes && (
-                    <p className="text-xs text-gray-500 mt-1 italic">{f.notes}</p>
-                  )}
+                  <p className="font-semibold text-sm md:text-base text-gray-800">Dr. {f.healthcareWorker?.user?.fullName || 'Doctor'}</p>
+                  <p className="text-xs md:text-sm text-gray-600 mt-1">{f.reason}</p>
+                  {f.notes && <p className="text-xs text-gray-500 mt-1 italic">{f.notes}</p>}
                 </div>
-                <div className="text-sm text-amber-800 font-medium md:text-right whitespace-nowrap">
-                  Due{' '}
-                  {new Date(f.dueAt).toLocaleDateString('en-GB', {
-                    day: '2-digit',
-                    month: 'short',
-                    year: 'numeric',
-                  })}
+                <div className="text-xs md:text-sm text-amber-800 font-medium md:text-right whitespace-nowrap mt-2 md:mt-0 bg-amber-100 md:bg-transparent p-2 md:p-0 rounded-md">
+                  Due {new Date(f.dueAt).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}
                 </div>
               </div>
             ))}
           </div>
-          <p className="text-xs text-amber-700 mt-4">
-            Book a new appointment when you're ready —{' '}
-            <Link to="/patient/find-doctor" className="underline font-medium">
-              Find a Doctor
-            </Link>
-            .
-          </p>
         </div>
       )}
     </div>
