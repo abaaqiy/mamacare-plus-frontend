@@ -2,11 +2,11 @@ import { useState, useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
 import { Building2, Stethoscope, Plus, Loader2, CheckCircle2, Activity, X, Pencil, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
-import { 
+import {
   getFacilities, createFacility, updateFacility, deleteFacility,
   getHealthcareWorkers, deleteWorker,
   getAllMothers, assignMotherToFacility, registerPatient, deleteMother,
-  registerAndOnboardWorker 
+  registerAndOnboardWorker,
 } from '../api/admin';
 
 export default function AdminDashboard() {
@@ -18,7 +18,6 @@ export default function AdminDashboard() {
   if (location.pathname.includes('patients')) initialTab = 'patients';
 
   const [activeTab, setActiveTab] = useState<'overview' | 'facilities' | 'workers' | 'patients'>(initialTab);
-  
   const [facilities, setFacilities] = useState<any[]>([]);
   const [workers, setWorkers] = useState<any[]>([]);
   const [mothers, setMothers] = useState<any[]>([]);
@@ -28,7 +27,6 @@ export default function AdminDashboard() {
   const [isWorkerModalOpen, setIsWorkerModalOpen] = useState(false);
   const [isPatientModalOpen, setIsPatientModalOpen] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
-
   const [editingFacilityId, setEditingFacilityId] = useState<string | null>(null);
 
   const [facilityForm, setFacilityForm] = useState({ name: '', facilityType: 'HOSPITAL', address: { city: '', lga: '', state: '' }, phone: '', email: '' });
@@ -42,45 +40,34 @@ export default function AdminDashboard() {
     else setActiveTab('overview');
   }, [location.pathname]);
 
-  useEffect(() => {
-    fetchData();
-  }, []);
+  useEffect(() => { fetchData(); }, []);
 
   const fetchData = async () => {
     setIsLoading(true);
     try {
-      const results = await Promise.allSettled([
-        getFacilities(),
-        getHealthcareWorkers(),
-        getAllMothers()
-      ]);
-
+      const results = await Promise.allSettled([getFacilities(), getHealthcareWorkers(), getAllMothers()]);
       const facData = results[0].status === 'fulfilled' ? results[0].value : {};
       setFacilities(Array.isArray(facData) ? facData : (facData.facilities || facData.data || []));
-
       const workData = results[1].status === 'fulfilled' ? results[1].value : {};
       setWorkers(Array.isArray(workData) ? workData : (workData.workers || workData.data || []));
-
       const motherData = results[2].status === 'fulfilled' ? results[2].value : {};
       setMothers(Array.isArray(motherData) ? motherData : (motherData.mothers || motherData.data || []));
-
     } catch (error) {
-      console.error("Failed to fetch data", error);
+      console.error('Failed to fetch data', error);
     } finally {
       setIsLoading(false);
     }
   };
 
-  // --- FACILITY LOGIC ---
   const openFacilityModal = (facility?: any) => {
     if (facility) {
       setEditingFacilityId(facility._id);
-      setFacilityForm({ 
-        name: facility.name, 
-        facilityType: facility.facilityType, 
-        address: { city: facility.address?.city || '', lga: facility.address?.lga || '', state: facility.address?.state || '' }, 
-        phone: facility.phone, 
-        email: facility.email || '' 
+      setFacilityForm({
+        name: facility.name,
+        facilityType: facility.facilityType,
+        address: { city: facility.address?.city || '', lga: facility.address?.lga || '', state: facility.address?.state || '' },
+        phone: facility.phone,
+        email: facility.email || '',
       });
     } else {
       setEditingFacilityId(null);
@@ -93,41 +80,27 @@ export default function AdminDashboard() {
     e.preventDefault();
     setIsSubmitting(true);
     try {
-      if (editingFacilityId) {
-        await updateFacility(editingFacilityId, facilityForm);
-        toast.success("Facility updated successfully");
-      } else {
-        await createFacility(facilityForm);
-        toast.success("Facility created successfully");
-      }
+      if (editingFacilityId) { await updateFacility(editingFacilityId, facilityForm); toast.success('Facility updated'); }
+      else { await createFacility(facilityForm); toast.success('Facility created'); }
       setIsFacilityModalOpen(false);
       fetchData();
     } catch (error: any) {
-      toast.error(error.response?.data?.message || "Failed to save facility");
-    } finally { 
-      setIsSubmitting(false); 
-    }
+      toast.error(error.response?.data?.message || 'Failed to save facility');
+    } finally { setIsSubmitting(false); }
   };
 
   const handleDeleteFacility = async (id: string) => {
-    toast("Deactivate this facility?", {
+    toast('Deactivate this facility?', {
       action: {
-        label: "Confirm",
+        label: 'Confirm',
         onClick: async () => {
-          try { 
-            await deleteFacility(id); 
-            fetchData(); 
-            toast.success("Facility deactivated"); 
-          } 
-          catch (e: any) { 
-            toast.error("Failed to delete"); 
-          }
-        }
+          try { await deleteFacility(id); fetchData(); toast.success('Facility deactivated'); }
+          catch { toast.error('Failed to delete'); }
+        },
       },
     });
   };
 
-  // --- WORKER LOGIC ---
   const handleSaveWorker = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsSubmitting(true);
@@ -136,33 +109,24 @@ export default function AdminDashboard() {
       setIsWorkerModalOpen(false);
       setWorkerForm({ fullName: '', email: '', phone: '', password: '', facilityId: '', professionalRole: 'DOCTOR' });
       fetchData();
-      toast.success("Worker registered and onboarded successfully!");
+      toast.success('Worker registered and onboarded');
     } catch (error: any) {
-      toast.error(error.response?.data?.message || "Failed to register worker");
-    } finally { 
-      setIsSubmitting(false); 
-    }
+      toast.error(error.response?.data?.message || 'Failed to register worker');
+    } finally { setIsSubmitting(false); }
   };
 
   const handleDeleteWorker = async (id: string) => {
-    toast("Delete this worker profile permanently?", {
+    toast('Delete this worker profile?', {
       action: {
-        label: "Confirm",
+        label: 'Confirm',
         onClick: async () => {
-          try { 
-            await deleteWorker(id); 
-            fetchData(); 
-            toast.success("Worker deleted"); 
-          } 
-          catch (e: any) { 
-            toast.error("Failed to delete"); 
-          }
-        }
+          try { await deleteWorker(id); fetchData(); toast.success('Worker deleted'); }
+          catch { toast.error('Failed to delete'); }
+        },
       },
     });
   };
 
-  // --- PATIENT LOGIC ---
   const handleCreatePatient = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsSubmitting(true);
@@ -171,55 +135,39 @@ export default function AdminDashboard() {
       setPatientForm({ fullName: '', email: '', phone: '', password: '', facilityId: '' });
       setIsPatientModalOpen(false);
       fetchData();
-      toast.success("Patient registered successfully!");
+      toast.success('Patient registered');
     } catch (error: any) {
-      toast.error(error.response?.data?.message || "Failed to register patient");
-    } finally { 
-      setIsSubmitting(false); 
-    }
+      toast.error(error.response?.data?.message || 'Failed to register patient');
+    } finally { setIsSubmitting(false); }
   };
 
   const handleDeleteMother = async (id: string) => {
-    toast("Delete this patient permanently?", {
+    toast('Delete this patient permanently?', {
       action: {
-        label: "Confirm",
+        label: 'Confirm',
         onClick: async () => {
-          try { 
-            await deleteMother(id); 
-            fetchData(); 
-            toast.success("Patient deleted"); 
-          } 
-          catch (e: any) { 
-            toast.error("Failed to delete"); 
-          }
-        }
+          try { await deleteMother(id); fetchData(); toast.success('Patient deleted'); }
+          catch { toast.error('Failed to delete'); }
+        },
       },
     });
   };
 
   const handleAssignFacility = async (motherId: string, facilityId: string) => {
     if (!facilityId) return;
-    try { 
-      await assignMotherToFacility(motherId, facilityId); 
-      fetchData(); 
-      toast.success("Facility assigned successfully");
-    } catch (e: any) { 
-      toast.error("Failed to assign facility"); 
-    }
+    try { await assignMotherToFacility(motherId, facilityId); fetchData(); toast.success('Facility assigned'); }
+    catch { toast.error('Failed to assign facility'); }
   };
 
   return (
     <div className="max-w-[1500px] mx-auto space-y-6">
-      <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-gray-800">Admin Dashboard</h1>
-          <p className="text-sm text-gray-500 mt-1">Manage facilities, staff, and patients.</p>
-        </div>
+      <div>
+        <h1 className="text-xl md:text-2xl font-bold text-gray-800">Admin Dashboard</h1>
+        <p className="text-sm text-gray-500 mt-1">Manage facilities, staff, and patients.</p>
       </div>
 
-      {/* OVERVIEW TAB */}
       {activeTab === 'overview' && (
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 md:gap-6">
           <div className="bg-white p-6 rounded-2xl border border-gray-100 shadow-sm">
             <div className="w-12 h-12 rounded-full bg-mamacare-dark/10 flex items-center justify-center text-mamacare-dark mb-4"><Building2 size={24} /></div>
             <p className="text-sm font-medium text-gray-500">Total Facilities</p>
@@ -238,148 +186,173 @@ export default function AdminDashboard() {
         </div>
       )}
 
-      {/* FACILITIES TAB */}
       {activeTab === 'facilities' && (
         <div className="space-y-4">
           <div className="flex justify-end">
-            <button onClick={() => openFacilityModal()} className="bg-mamacare-dark text-white px-6 py-2.5 rounded-lg font-medium flex items-center gap-2 hover:bg-mamacare-dark/90 shadow-md">
+            <button onClick={() => openFacilityModal()} className="bg-mamacare-dark text-white px-4 md:px-6 py-2.5 rounded-lg font-medium flex items-center gap-2 hover:bg-mamacare-dark/90 shadow-md text-sm md:text-base">
               <Plus size={18} /> Add Facility
             </button>
           </div>
           <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
-            {isLoading ? <div className="p-12 flex justify-center"><Loader2 className="animate-spin text-mamacare-dark" size={32} /></div> : (
-              <table className="w-full text-left text-sm">
-                <thead className="bg-gray-50 text-gray-500 border-b border-gray-100">
-                  <tr>
-                    <th className="px-6 py-4 font-medium">Facility Name</th>
-                    <th className="px-6 py-4 font-medium">Type</th>
-                    <th className="px-6 py-4 font-medium">Location</th>
-                    <th className="px-6 py-4 font-medium">Phone</th>
-                    <th className="px-6 py-4 font-medium text-right">Actions</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-gray-50">
-                  {facilities.map((f: any) => (
-                    <tr key={f._id} className="hover:bg-gray-50/50">
-                      <td className="px-6 py-4 font-medium text-gray-800">{f.name}</td>
-                      <td className="px-6 py-4 text-gray-600">{f.facilityType}</td>
-                      <td className="px-6 py-4 text-gray-600">{f.address?.city}, {f.address?.state}</td>
-                      <td className="px-6 py-4 text-gray-600">{f.phone}</td>
-                      <td className="px-6 py-4 text-right">
-                        <div className="flex justify-end gap-2">
-                          <button onClick={() => openFacilityModal(f)} className="text-gray-400 hover:text-blue-500 p-1"><Pencil size={18} /></button>
-                          <button onClick={() => handleDeleteFacility(f._id)} className="text-gray-400 hover:text-red-500 p-1"><Trash2 size={18} /></button>
-                        </div>
-                      </td>
+            {isLoading ? (
+              <div className="p-12 flex justify-center"><Loader2 className="animate-spin text-mamacare-dark" size={32} /></div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[720px] text-left text-sm">
+                  <thead className="bg-gray-50 text-gray-500 border-b border-gray-100">
+                    <tr>
+                      <th className="px-4 md:px-6 py-4 font-medium">Facility</th>
+                      <th className="px-4 md:px-6 py-4 font-medium">Type</th>
+                      <th className="px-4 md:px-6 py-4 font-medium">Location</th>
+                      <th className="px-4 md:px-6 py-4 font-medium">Phone</th>
+                      <th className="px-4 md:px-6 py-4 font-medium text-right">Actions</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody className="divide-y divide-gray-50">
+                    {facilities.map((f: any) => (
+                      <tr key={f._id} className="hover:bg-gray-50/50">
+                        <td className="px-4 md:px-6 py-4 font-medium text-gray-800">{f.name}</td>
+                        <td className="px-4 md:px-6 py-4 text-gray-600">{f.facilityType}</td>
+                        <td className="px-4 md:px-6 py-4 text-gray-600">{f.address?.city}, {f.address?.state}</td>
+                        <td className="px-4 md:px-6 py-4 text-gray-600">{f.phone}</td>
+                        <td className="px-4 md:px-6 py-4 text-right whitespace-nowrap">
+                          <div className="flex justify-end gap-2">
+                            <button onClick={() => openFacilityModal(f)} className="text-gray-400 hover:text-blue-500 p-1"><Pencil size={18} /></button>
+                            <button onClick={() => handleDeleteFacility(f._id)} className="text-gray-400 hover:text-red-500 p-1"><Trash2 size={18} /></button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             )}
             {!isLoading && facilities.length === 0 && <div className="p-12 text-center text-gray-400 text-sm">No facilities found.</div>}
           </div>
         </div>
       )}
 
-      {/* WORKERS TAB */}
       {activeTab === 'workers' && (
         <div className="space-y-4">
           <div className="flex justify-end">
-            <button onClick={() => setIsWorkerModalOpen(true)} className="bg-mamacare-dark text-white px-6 py-2.5 rounded-lg font-medium flex items-center gap-2 hover:bg-mamacare-dark/90 shadow-md">
-              <Plus size={18} /> Register & Onboard Worker
+            <button onClick={() => setIsWorkerModalOpen(true)} className="bg-mamacare-dark text-white px-4 md:px-6 py-2.5 rounded-lg font-medium flex items-center gap-2 hover:bg-mamacare-dark/90 shadow-md text-sm md:text-base">
+              <Plus size={18} /> Register Worker
             </button>
           </div>
           <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
-            {isLoading ? <div className="p-12 flex justify-center"><Loader2 className="animate-spin text-mamacare-dark" size={32} /></div> : (
-              <table className="w-full text-left text-sm">
-                <thead className="bg-gray-50 text-gray-500 border-b border-gray-100">
-                  <tr>
-                    <th className="px-6 py-4 font-medium">Worker Name</th>
-                    <th className="px-6 py-4 font-medium">Role</th>
-                    <th className="px-6 py-4 font-medium">Facility</th>
-                    <th className="px-6 py-4 font-medium">Status</th>
-                    <th className="px-6 py-4 font-medium text-right">Actions</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-gray-50">
-                  {workers.map((w: any) => (
-                    <tr key={w._id} className="hover:bg-gray-50/50">
-                      <td className="px-6 py-4 font-medium text-gray-800">{w.user?.fullName || 'Unknown'}</td>
-                      <td className="px-6 py-4 text-gray-600">{w.professionalRole}</td>
-                      <td className="px-6 py-4 text-gray-600">{w.facility?.name || 'N/A'}</td>
-                      <td className="px-6 py-4">
-                        {w.isVerified ? <span className="flex items-center gap-1 text-green-600 font-medium text-xs"><CheckCircle2 size={14} /> Verified</span> : <span className="text-orange-500 font-medium text-xs">Pending</span>}
-                      </td>
-                      <td className="px-6 py-4 text-right">
-                        <button onClick={() => handleDeleteWorker(w._id)} className="text-gray-400 hover:text-red-500 p-1"><Trash2 size={18} /></button>
-                      </td>
+            {isLoading ? (
+              <div className="p-12 flex justify-center"><Loader2 className="animate-spin text-mamacare-dark" size={32} /></div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[720px] text-left text-sm">
+                  <thead className="bg-gray-50 text-gray-500 border-b border-gray-100">
+                    <tr>
+                      <th className="px-4 md:px-6 py-4 font-medium">Worker</th>
+                      <th className="px-4 md:px-6 py-4 font-medium">Role</th>
+                      <th className="px-4 md:px-6 py-4 font-medium">Facility</th>
+                      <th className="px-4 md:px-6 py-4 font-medium">Status</th>
+                      <th className="px-4 md:px-6 py-4 font-medium text-right">Actions</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody className="divide-y divide-gray-50">
+                    {workers.map((w: any) => (
+                      <tr key={w._id} className="hover:bg-gray-50/50">
+                        <td className="px-4 md:px-6 py-4 font-medium text-gray-800">{w.user?.fullName || 'Unknown'}</td>
+                        <td className="px-4 md:px-6 py-4 text-gray-600">{w.professionalRole}</td>
+                        <td className="px-4 md:px-6 py-4 text-gray-600">{w.facility?.name || 'N/A'}</td>
+                        <td className="px-4 md:px-6 py-4">
+                          {w.isVerified ? (
+                            <span className="inline-flex items-center gap-1 text-green-600 font-medium text-xs whitespace-nowrap"><CheckCircle2 size={14} /> Verified</span>
+                          ) : (
+                            <span className="text-orange-500 font-medium text-xs">Pending</span>
+                          )}
+                        </td>
+                        <td className="px-4 md:px-6 py-4 text-right">
+                          <button onClick={() => handleDeleteWorker(w._id)} className="text-gray-400 hover:text-red-500 p-1"><Trash2 size={18} /></button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             )}
             {!isLoading && workers.length === 0 && <div className="p-12 text-center text-gray-400 text-sm">No workers found.</div>}
           </div>
         </div>
       )}
 
-      {/* PATIENTS TAB */}
       {activeTab === 'patients' && (
         <div className="space-y-4">
           <div className="flex justify-end">
-            <button onClick={() => setIsPatientModalOpen(true)} className="bg-mamacare-dark text-white px-6 py-2.5 rounded-lg font-medium flex items-center gap-2 hover:bg-mamacare-dark/90 shadow-md">
+            <button onClick={() => setIsPatientModalOpen(true)} className="bg-mamacare-dark text-white px-4 md:px-6 py-2.5 rounded-lg font-medium flex items-center gap-2 hover:bg-mamacare-dark/90 shadow-md text-sm md:text-base">
               <Plus size={18} /> Register Patient
             </button>
           </div>
           <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
-            {isLoading ? <div className="p-12 flex justify-center"><Loader2 className="animate-spin text-mamacare-dark" size={32} /></div> : (
-              <table className="w-full text-left text-sm">
-                <thead className="bg-gray-50 text-gray-500 border-b border-gray-100">
-                  <tr>
-                    <th className="px-6 py-4 font-medium">Patient Name</th>
-                    <th className="px-6 py-4 font-medium">Email</th>
-                    <th className="px-6 py-4 font-medium">Current Facility</th>
-                    <th className="px-6 py-4 font-medium">Assign Facility</th>
-                    <th className="px-6 py-4 font-medium text-right">Actions</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-gray-50">
-                  {mothers.map((m: any) => (
-                    <tr key={m._id} className="hover:bg-gray-50/50">
-                      <td className="px-6 py-4 font-medium text-gray-800 flex items-center gap-3">
-                        <div className="w-8 h-8 rounded-full bg-mamacare-dark/10 flex items-center justify-center text-mamacare-dark font-bold text-xs">
-                          {m.fullName?.charAt(0) || 'M'}
-                        </div>
-                        {m.fullName}
-                      </td>
-                      <td className="px-6 py-4 text-gray-600">{m.email}</td>
-                      <td className="px-6 py-4">
-                        {m.facility ? <span className="bg-green-100 text-green-700 px-2 py-1 rounded-md text-xs font-semibold">{m.facility.name}</span> : <span className="bg-red-100 text-red-700 px-2 py-1 rounded-md text-xs font-semibold">Unassigned</span>}
-                      </td>
-                      <td className="px-6 py-4">
-                        <select onChange={(e) => handleAssignFacility(m._id, e.target.value)} value={m.facility?._id || ""} className="px-3 py-2 border rounded-lg text-sm bg-white w-full max-w-xs">
-                          <option value="" disabled>Select Facility...</option>
-                          {facilities.map((f: any) => <option key={f._id} value={f._id}>{f.name}</option>)}
-                        </select>
-                      </td>
-                      <td className="px-6 py-4 text-right">
-                        <button onClick={() => handleDeleteMother(m._id)} className="text-gray-400 hover:text-red-500 p-1"><Trash2 size={18} /></button>
-                      </td>
+            {isLoading ? (
+              <div className="p-12 flex justify-center"><Loader2 className="animate-spin text-mamacare-dark" size={32} /></div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[860px] text-left text-sm">
+                  <thead className="bg-gray-50 text-gray-500 border-b border-gray-100">
+                    <tr>
+                      <th className="px-4 md:px-6 py-4 font-medium">Patient</th>
+                      <th className="px-4 md:px-6 py-4 font-medium">Email</th>
+                      <th className="px-4 md:px-6 py-4 font-medium">Facility</th>
+                      <th className="px-4 md:px-6 py-4 font-medium">Assign</th>
+                      <th className="px-4 md:px-6 py-4 font-medium text-right">Actions</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody className="divide-y divide-gray-50">
+                    {mothers.map((m: any) => (
+                      <tr key={m._id} className="hover:bg-gray-50/50">
+                        <td className="px-4 md:px-6 py-4 font-medium text-gray-800">
+                          <div className="flex items-center gap-3">
+                            <div className="w-8 h-8 rounded-full bg-mamacare-dark/10 flex items-center justify-center text-mamacare-dark font-bold text-xs shrink-0">
+                              {m.fullName?.charAt(0) || 'M'}
+                            </div>
+                            <span className="truncate">{m.fullName}</span>
+                          </div>
+                        </td>
+                        <td className="px-4 md:px-6 py-4 text-gray-600">{m.email}</td>
+                        <td className="px-4 md:px-6 py-4">
+                          {m.facility ? (
+                            <span className="bg-green-100 text-green-700 px-2 py-1 rounded-md text-xs font-semibold whitespace-nowrap">{m.facility.name}</span>
+                          ) : (
+                            <span className="bg-red-100 text-red-700 px-2 py-1 rounded-md text-xs font-semibold whitespace-nowrap">Unassigned</span>
+                          )}
+                        </td>
+                        <td className="px-4 md:px-6 py-4">
+                          <select
+                            onChange={(e) => handleAssignFacility(m._id, e.target.value)}
+                            value={m.facility?._id || ''}
+                            className="px-2 md:px-3 py-2 border rounded-lg text-sm bg-white w-full min-w-[140px] max-w-xs"
+                          >
+                            <option value="" disabled>Select...</option>
+                            {facilities.map((f: any) => (
+                              <option key={f._id} value={f._id}>{f.name}</option>
+                            ))}
+                          </select>
+                        </td>
+                        <td className="px-4 md:px-6 py-4 text-right">
+                          <button onClick={() => handleDeleteMother(m._id)} className="text-gray-400 hover:text-red-500 p-1"><Trash2 size={18} /></button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             )}
             {!isLoading && mothers.length === 0 && <div className="p-12 text-center text-gray-400 text-sm">No mothers registered yet.</div>}
           </div>
         </div>
       )}
 
-      {/* FACILITY MODAL */}
+      {/* FACILITY MODAL — unchanged */}
       {isFacilityModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
           <div className="absolute inset-0 bg-black/40 backdrop-blur-sm" onClick={() => setIsFacilityModalOpen(false)}></div>
-          <div className="relative bg-white rounded-2xl shadow-xl w-full max-w-md p-6">
+          <div className="relative bg-white rounded-2xl shadow-xl w-full max-w-md p-6 max-h-[90vh] overflow-y-auto">
             <div className="flex justify-between items-center mb-4">
               <h2 className="text-lg font-bold">{editingFacilityId ? 'Edit Facility' : 'Add New Facility'}</h2>
               <button onClick={() => setIsFacilityModalOpen(false)} className="text-gray-400 hover:text-red-500"><X size={20} /></button>
@@ -391,14 +364,14 @@ export default function AdminDashboard() {
                 <option value="CLINIC">Clinic</option>
                 <option value="MATERNITY_HOME">Maternity Home</option>
               </select>
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-2 gap-3">
                 <input type="text" placeholder="City" value={facilityForm.address.city} onChange={e => setFacilityForm({...facilityForm, address: {...facilityForm.address, city: e.target.value}})} className="w-full px-4 py-2 border rounded-lg" required />
                 <input type="text" placeholder="State" value={facilityForm.address.state} onChange={e => setFacilityForm({...facilityForm, address: {...facilityForm.address, state: e.target.value}})} className="w-full px-4 py-2 border rounded-lg" required />
               </div>
               <input type="text" placeholder="LGA" value={facilityForm.address.lga} onChange={e => setFacilityForm({...facilityForm, address: {...facilityForm.address, lga: e.target.value}})} className="w-full px-4 py-2 border rounded-lg" required />
               <input type="text" placeholder="Phone" value={facilityForm.phone} onChange={e => setFacilityForm({...facilityForm, phone: e.target.value})} className="w-full px-4 py-2 border rounded-lg" required />
               <input type="email" placeholder="Email" value={facilityForm.email} onChange={e => setFacilityForm({...facilityForm, email: e.target.value})} className="w-full px-4 py-2 border rounded-lg" required />
-              <button type="submit" disabled={isSubmitting} className="w-full bg-mamacare-dark text-white py-3 rounded-lg font-semibold">
+              <button type="submit" disabled={isSubmitting} className="w-full bg-mamacare-dark text-white py-3 rounded-lg font-semibold disabled:opacity-50">
                 {isSubmitting ? 'Saving...' : (editingFacilityId ? 'Update Facility' : 'Create Facility')}
               </button>
             </form>
@@ -406,11 +379,11 @@ export default function AdminDashboard() {
         </div>
       )}
 
-      {/* WORKER MODAL */}
+      {/* WORKER MODAL — unchanged */}
       {isWorkerModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
           <div className="absolute inset-0 bg-black/40 backdrop-blur-sm" onClick={() => setIsWorkerModalOpen(false)}></div>
-          <div className="relative bg-white rounded-2xl shadow-xl w-full max-w-md p-6">
+          <div className="relative bg-white rounded-2xl shadow-xl w-full max-w-md p-6 max-h-[90vh] overflow-y-auto">
             <div className="flex justify-between items-center mb-4">
               <h2 className="text-lg font-bold">Register & Onboard Worker</h2>
               <button onClick={() => setIsWorkerModalOpen(false)} className="text-gray-400 hover:text-red-500"><X size={20} /></button>
@@ -435,7 +408,7 @@ export default function AdminDashboard() {
                   <option value="MIDWIFE">Midwife</option>
                 </select>
               </div>
-              <button type="submit" disabled={isSubmitting} className="w-full bg-mamacare-dark text-white py-3 rounded-lg font-semibold mt-2">
+              <button type="submit" disabled={isSubmitting} className="w-full bg-mamacare-dark text-white py-3 rounded-lg font-semibold mt-2 disabled:opacity-50">
                 {isSubmitting ? 'Processing...' : 'Register & Onboard'}
               </button>
             </form>
@@ -443,11 +416,11 @@ export default function AdminDashboard() {
         </div>
       )}
 
-      {/* PATIENT MODAL */}
+      {/* PATIENT MODAL — unchanged */}
       {isPatientModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
           <div className="absolute inset-0 bg-black/40 backdrop-blur-sm" onClick={() => setIsPatientModalOpen(false)}></div>
-          <div className="relative bg-white rounded-2xl shadow-xl w-full max-w-md p-6">
+          <div className="relative bg-white rounded-2xl shadow-xl w-full max-w-md p-6 max-h-[90vh] overflow-y-auto">
             <div className="flex justify-between items-center mb-4">
               <h2 className="text-lg font-bold">Register New Patient</h2>
               <button onClick={() => setIsPatientModalOpen(false)} className="text-gray-400 hover:text-red-500"><X size={20} /></button>
@@ -464,7 +437,7 @@ export default function AdminDashboard() {
                   {facilities.map((f: any) => <option key={f._id} value={f._id}>{f.name}</option>)}
                 </select>
               </div>
-              <button type="submit" disabled={isSubmitting} className="w-full bg-mamacare-dark text-white py-3 rounded-lg font-semibold">
+              <button type="submit" disabled={isSubmitting} className="w-full bg-mamacare-dark text-white py-3 rounded-lg font-semibold disabled:opacity-50">
                 {isSubmitting ? 'Registering...' : 'Register Patient'}
               </button>
             </form>
