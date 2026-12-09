@@ -10,24 +10,22 @@ export default function PatientProfile() {
     fullName: '',
     email: '',
     phone: '',
-    facilityName: ''
+    facilityName: '',
   });
 
   useEffect(() => {
     const fetchProfile = async () => {
       try {
-        // We already have the /auth/me endpoint
         const res = await axiosClient.get('/auth/me');
         const user = res.data.user;
-        
-        // Fetch facility details if user has a facility
+
         let facilityName = 'Not Assigned';
         if (user.facility) {
           try {
             const facRes = await axiosClient.get(`/facilities/${user.facility}`);
             facilityName = facRes.data.facility?.name || 'Unknown Facility';
           } catch (e) {
-            console.error("Failed to fetch facility details", e);
+            console.error('Failed to fetch facility details', e);
           }
         }
 
@@ -35,10 +33,10 @@ export default function PatientProfile() {
           fullName: user.fullName || '',
           email: user.email || '',
           phone: user.phone || '',
-          facilityName
+          facilityName,
         });
       } catch (error) {
-        toast.error("Failed to load profile");
+        toast.error('Failed to load profile');
       } finally {
         setIsLoading(false);
       }
@@ -52,27 +50,40 @@ export default function PatientProfile() {
     try {
       await axiosClient.patch('/auth/profile', {
         fullName: formData.fullName,
-        phone: formData.phone
+        phone: formData.phone,
       });
-      
-      // Update local storage so the header reflects the new name
+
+      // 1. Persist to localStorage so a page refresh picks up the new name
       const userString = localStorage.getItem('mamacare_user');
       if (userString) {
         const user = JSON.parse(userString);
         user.fullName = formData.fullName;
+        user.phone = formData.phone;
         localStorage.setItem('mamacare_user', JSON.stringify(user));
       }
 
-      toast.success("Profile updated successfully!");
+      // 2. Notify any mounted layout to re-read the user (headers, sidebars, etc.)
+      //    Same-tab writes don't fire the native `storage` event, so we use a custom one.
+      window.dispatchEvent(
+        new CustomEvent('mamacare:user-updated', {
+          detail: { fullName: formData.fullName, phone: formData.phone },
+        })
+      );
+
+      toast.success('Profile updated successfully!');
     } catch (error: any) {
-      toast.error(error.response?.data?.message || "Failed to update profile");
+      toast.error(error.response?.data?.message || 'Failed to update profile');
     } finally {
       setIsSaving(false);
     }
   };
 
   if (isLoading) {
-    return <div className="p-12 flex justify-center"><Loader2 className="animate-spin text-mamacare-dark" size={32} /></div>;
+    return (
+      <div className="p-12 flex justify-center">
+        <Loader2 className="animate-spin text-mamacare-dark" size={32} />
+      </div>
+    );
   }
 
   return (
@@ -83,7 +94,6 @@ export default function PatientProfile() {
       </div>
 
       <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
-        {/* Profile Header */}
         <div className="bg-mamacare-dark p-8 flex items-center gap-6">
           <div className="w-24 h-24 bg-white/20 rounded-full flex items-center justify-center text-white text-3xl font-bold border-4 border-white/30">
             {formData.fullName.charAt(0).toUpperCase()}
@@ -96,18 +106,16 @@ export default function PatientProfile() {
           </div>
         </div>
 
-        {/* Profile Form */}
         <form onSubmit={handleSave} className="p-8 space-y-6">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            
             <div>
               <label className="block text-sm font-semibold text-gray-700 mb-2 flex items-center gap-2">
                 <User size={16} className="text-gray-400" /> Full Name
               </label>
-              <input 
-                type="text" 
+              <input
+                type="text"
                 value={formData.fullName}
-                onChange={(e) => setFormData({...formData, fullName: e.target.value})}
+                onChange={(e) => setFormData({ ...formData, fullName: e.target.value })}
                 className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-mamacare-dark"
                 required
               />
@@ -117,10 +125,10 @@ export default function PatientProfile() {
               <label className="block text-sm font-semibold text-gray-700 mb-2 flex items-center gap-2">
                 <Phone size={16} className="text-gray-400" /> Phone Number
               </label>
-              <input 
-                type="text" 
+              <input
+                type="text"
                 value={formData.phone}
-                onChange={(e) => setFormData({...formData, phone: e.target.value})}
+                onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
                 className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-mamacare-dark"
                 required
               />
@@ -130,8 +138,8 @@ export default function PatientProfile() {
               <label className="block text-sm font-semibold text-gray-700 mb-2 flex items-center gap-2">
                 <Mail size={16} className="text-gray-400" /> Email Address
               </label>
-              <input 
-                type="email" 
+              <input
+                type="email"
                 value={formData.email}
                 disabled
                 className="w-full px-4 py-3 bg-gray-100 border border-gray-200 rounded-xl text-gray-500 cursor-not-allowed"
@@ -144,8 +152,8 @@ export default function PatientProfile() {
               <label className="block text-sm font-semibold text-gray-700 mb-2 flex items-center gap-2">
                 <Building2 size={16} className="text-gray-400" /> Registered Facility
               </label>
-              <input 
-                type="text" 
+              <input
+                type="text"
                 value={formData.facilityName}
                 disabled
                 className="w-full px-4 py-3 bg-gray-100 border border-gray-200 rounded-xl text-gray-500 cursor-not-allowed"
@@ -155,8 +163,8 @@ export default function PatientProfile() {
           </div>
 
           <div className="flex justify-end pt-4 border-t border-gray-100">
-            <button 
-              type="submit" 
+            <button
+              type="submit"
               disabled={isSaving}
               className="bg-mamacare-dark text-white px-8 py-3 rounded-xl font-bold flex items-center gap-2 hover:bg-mamacare-dark/90 disabled:opacity-50"
             >
