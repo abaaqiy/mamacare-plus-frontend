@@ -2,7 +2,8 @@ import { useState, useEffect, useRef } from 'react';
 import { Outlet, Link, useLocation, useNavigate } from 'react-router-dom';
 import { 
   Bell, LogOut, Search, Calendar, MessageSquare, Activity, 
-  LayoutDashboard, Menu, X, CheckCircle, Building2, Stethoscope, ShieldCheck, Users
+  LayoutDashboard, Menu, X, CheckCircle, Building2, Stethoscope, ShieldCheck, Users,
+  Clock
 } from 'lucide-react';
 import logo from '../assets/mamacare-logo.png';
 import { getWorkerAppointments } from '../api/appointments';
@@ -46,6 +47,7 @@ export default function DashboardLayout() {
     navItems = [
       { name: 'Dashboard', path: '/doctor/dashboard', icon: <LayoutDashboard size={18} /> },
       { name: 'Appointments', path: '/doctor/appointments', icon: <Calendar size={18} /> },
+      { name: 'Availability', path: '/doctor/availability', icon: <Clock size={18} /> },
       { name: 'Messages', path: '/doctor/messages', icon: <MessageSquare size={18} /> },
       { name: 'Attendance', path: '/doctor/attendance', icon: <Activity size={18} /> },
       { name: 'Follow-up', path: '/doctor/follow-up', icon: <CheckCircle size={18} /> },

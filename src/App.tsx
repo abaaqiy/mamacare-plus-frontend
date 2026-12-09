@@ -25,6 +25,7 @@ import FollowUpPage from './pages/FollowUpPage';
 import PatientDashboard from './pages/patient/PatientDashboard';
 import FindDoctor from './pages/patient/FindDoctor';
 import PatientMessages from './pages/patient/PatientMessages';
+import AvailabilityPage from './pages/AvailabilityPage';
 
 function App() {
   return (
@@ -43,6 +44,7 @@ function App() {
         <Route path="/doctor/signup" element={<SignUpPage />} />
         
         <Route path="/admin/login" element={<LoginPage />} />
+        <Route path="availability" element={<AvailabilityPage />} />
 
 
         {/* ========================================== */}
