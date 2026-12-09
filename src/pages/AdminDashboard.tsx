@@ -4,20 +4,23 @@ import { Building2, Stethoscope, Plus, Loader2, CheckCircle2, Activity, X, Penci
 import { toast } from 'sonner';
 import {
   getFacilities, createFacility, updateFacility, deleteFacility,
-  getHealthcareWorkers, deleteWorker,
+  getHealthcareWorkers, deleteWorker, updateWorker,
   getAllMothers, assignMotherToFacility, registerPatient, deleteMother,
   registerAndOnboardWorker,
 } from '../api/admin';
 
+type Tab = 'overview' | 'facilities' | 'workers' | 'patients';
+
 export default function AdminDashboard() {
   const location = useLocation();
 
-  let initialTab: 'overview' | 'facilities' | 'workers' | 'patients' = 'overview';
+  let initialTab: Tab = 'overview';
   if (location.pathname.includes('facilities')) initialTab = 'facilities';
   if (location.pathname.includes('workers')) initialTab = 'workers';
   if (location.pathname.includes('patients')) initialTab = 'patients';
 
-  const [activeTab, setActiveTab] = useState<'overview' | 'facilities' | 'workers' | 'patients'>(initialTab);
+  const [activeTab, setActiveTab] = useState<Tab>(initialTab);
+
   const [facilities, setFacilities] = useState<any[]>([]);
   const [workers, setWorkers] = useState<any[]>([]);
   const [mothers, setMothers] = useState<any[]>([]);
@@ -25,13 +28,30 @@ export default function AdminDashboard() {
 
   const [isFacilityModalOpen, setIsFacilityModalOpen] = useState(false);
   const [isWorkerModalOpen, setIsWorkerModalOpen] = useState(false);
+  const [isEditWorkerModalOpen, setIsEditWorkerModalOpen] = useState(false);
   const [isPatientModalOpen, setIsPatientModalOpen] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [editingFacilityId, setEditingFacilityId] = useState<string | null>(null);
 
-  const [facilityForm, setFacilityForm] = useState({ name: '', facilityType: 'HOSPITAL', address: { city: '', lga: '', state: '' }, phone: '', email: '' });
-  const [workerForm, setWorkerForm] = useState({ fullName: '', email: '', phone: '', password: '', facilityId: '', professionalRole: 'DOCTOR' });
-  const [patientForm, setPatientForm] = useState({ fullName: '', email: '', phone: '', password: '', facilityId: '' });
+  const [editingFacilityId, setEditingFacilityId] = useState<string | null>(null);
+  const [editingWorkerId, setEditingWorkerId] = useState<string | null>(null);
+
+  const [facilityForm, setFacilityForm] = useState({
+    name: '', facilityType: 'HOSPITAL',
+    address: { city: '', lga: '', state: '' },
+    phone: '', email: '',
+  });
+  const [workerForm, setWorkerForm] = useState({
+    fullName: '', email: '', phone: '', password: '',
+    facilityId: '', professionalRole: 'DOCTOR',
+  });
+  const [editWorkerForm, setEditWorkerForm] = useState({
+    fullName: '', phone: '', facilityId: '',
+    professionalRole: 'DOCTOR', isVerified: true,
+    availabilityStatus: 'AVAILABLE',
+  });
+  const [patientForm, setPatientForm] = useState({
+    fullName: '', email: '', phone: '', password: '', facilityId: '',
+  });
 
   useEffect(() => {
     if (location.pathname.includes('facilities')) setActiveTab('facilities');
@@ -45,7 +65,11 @@ export default function AdminDashboard() {
   const fetchData = async () => {
     setIsLoading(true);
     try {
-      const results = await Promise.allSettled([getFacilities(), getHealthcareWorkers(), getAllMothers()]);
+      const results = await Promise.allSettled([
+        getFacilities(),
+        getHealthcareWorkers(),
+        getAllMothers(),
+      ]);
       const facData = results[0].status === 'fulfilled' ? results[0].value : {};
       setFacilities(Array.isArray(facData) ? facData : (facData.facilities || facData.data || []));
       const workData = results[1].status === 'fulfilled' ? results[1].value : {};
@@ -59,19 +83,28 @@ export default function AdminDashboard() {
     }
   };
 
+  // ---------- FACILITY ----------
   const openFacilityModal = (facility?: any) => {
     if (facility) {
       setEditingFacilityId(facility._id);
       setFacilityForm({
         name: facility.name,
         facilityType: facility.facilityType,
-        address: { city: facility.address?.city || '', lga: facility.address?.lga || '', state: facility.address?.state || '' },
+        address: {
+          city: facility.address?.city || '',
+          lga: facility.address?.lga || '',
+          state: facility.address?.state || '',
+        },
         phone: facility.phone,
         email: facility.email || '',
       });
     } else {
       setEditingFacilityId(null);
-      setFacilityForm({ name: '', facilityType: 'HOSPITAL', address: { city: '', lga: '', state: '' }, phone: '', email: '' });
+      setFacilityForm({
+        name: '', facilityType: 'HOSPITAL',
+        address: { city: '', lga: '', state: '' },
+        phone: '', email: '',
+      });
     }
     setIsFacilityModalOpen(true);
   };
@@ -80,8 +113,13 @@ export default function AdminDashboard() {
     e.preventDefault();
     setIsSubmitting(true);
     try {
-      if (editingFacilityId) { await updateFacility(editingFacilityId, facilityForm); toast.success('Facility updated'); }
-      else { await createFacility(facilityForm); toast.success('Facility created'); }
+      if (editingFacilityId) {
+        await updateFacility(editingFacilityId, facilityForm);
+        toast.success('Facility updated');
+      } else {
+        await createFacility(facilityForm);
+        toast.success('Facility created');
+      }
       setIsFacilityModalOpen(false);
       fetchData();
     } catch (error: any) {
@@ -101,13 +139,17 @@ export default function AdminDashboard() {
     });
   };
 
+  // ---------- WORKER ----------
   const handleSaveWorker = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsSubmitting(true);
     try {
       await registerAndOnboardWorker(workerForm);
       setIsWorkerModalOpen(false);
-      setWorkerForm({ fullName: '', email: '', phone: '', password: '', facilityId: '', professionalRole: 'DOCTOR' });
+      setWorkerForm({
+        fullName: '', email: '', phone: '', password: '',
+        facilityId: '', professionalRole: 'DOCTOR',
+      });
       fetchData();
       toast.success('Worker registered and onboarded');
     } catch (error: any) {
@@ -115,18 +157,59 @@ export default function AdminDashboard() {
     } finally { setIsSubmitting(false); }
   };
 
+  const openEditWorkerModal = (worker: any) => {
+    setEditingWorkerId(worker._id);
+    setEditWorkerForm({
+      fullName: worker.user?.fullName || '',
+      phone: worker.user?.phone || '',
+      facilityId: worker.facility?._id || worker.facility || '',
+      professionalRole: worker.professionalRole || 'DOCTOR',
+      isVerified: worker.isVerified ?? true,
+      availabilityStatus: worker.availabilityStatus || 'AVAILABLE',
+    });
+    setIsEditWorkerModalOpen(true);
+  };
+
+  const handleUpdateWorker = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingWorkerId) return;
+    setIsSubmitting(true);
+    try {
+      const res = await updateWorker(editingWorkerId, {
+        fullName: editWorkerForm.fullName,
+        phone: editWorkerForm.phone,
+        facilityId: editWorkerForm.facilityId || undefined,
+        professionalRole: editWorkerForm.professionalRole,
+        isVerified: editWorkerForm.isVerified,
+        availabilityStatus: editWorkerForm.availabilityStatus,
+      });
+      // Update row in place
+      setWorkers((prev) =>
+        prev.map((w) => (w._id === editingWorkerId ? res.worker : w))
+      );
+      setIsEditWorkerModalOpen(false);
+      toast.success('Worker updated');
+    } catch (error: any) {
+      toast.error(error.response?.data?.message || 'Failed to update worker');
+    } finally { setIsSubmitting(false); }
+  };
+
   const handleDeleteWorker = async (id: string) => {
-    toast('Delete this worker profile?', {
+    toast('Delete this worker? The login account, appointments, and chats will also be removed.', {
       action: {
-        label: 'Confirm',
+        label: 'Delete permanently',
         onClick: async () => {
-          try { await deleteWorker(id); fetchData(); toast.success('Worker deleted'); }
-          catch { toast.error('Failed to delete'); }
+          try {
+            await deleteWorker(id);
+            setWorkers((prev) => prev.filter((w) => w._id !== id));
+            toast.success('Worker deleted');
+          } catch { toast.error('Failed to delete'); }
         },
       },
     });
   };
 
+  // ---------- PATIENT ----------
   const handleCreatePatient = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsSubmitting(true);
@@ -166,6 +249,7 @@ export default function AdminDashboard() {
         <p className="text-sm text-gray-500 mt-1">Manage facilities, staff, and patients.</p>
       </div>
 
+      {/* OVERVIEW */}
       {activeTab === 'overview' && (
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4 md:gap-6">
           <div className="bg-white p-6 rounded-2xl border border-gray-100 shadow-sm">
@@ -186,6 +270,7 @@ export default function AdminDashboard() {
         </div>
       )}
 
+      {/* FACILITIES */}
       {activeTab === 'facilities' && (
         <div className="space-y-4">
           <div className="flex justify-end">
@@ -217,8 +302,8 @@ export default function AdminDashboard() {
                         <td className="px-4 md:px-6 py-4 text-gray-600">{f.phone}</td>
                         <td className="px-4 md:px-6 py-4 text-right whitespace-nowrap">
                           <div className="flex justify-end gap-2">
-                            <button onClick={() => openFacilityModal(f)} className="text-gray-400 hover:text-blue-500 p-1"><Pencil size={18} /></button>
-                            <button onClick={() => handleDeleteFacility(f._id)} className="text-gray-400 hover:text-red-500 p-1"><Trash2 size={18} /></button>
+                            <button onClick={() => openFacilityModal(f)} className="text-gray-400 hover:text-blue-500 p-1" title="Edit"><Pencil size={18} /></button>
+                            <button onClick={() => handleDeleteFacility(f._id)} className="text-gray-400 hover:text-red-500 p-1" title="Deactivate"><Trash2 size={18} /></button>
                           </div>
                         </td>
                       </tr>
@@ -232,6 +317,7 @@ export default function AdminDashboard() {
         </div>
       )}
 
+      {/* WORKERS */}
       {activeTab === 'workers' && (
         <div className="space-y-4">
           <div className="flex justify-end">
@@ -244,7 +330,7 @@ export default function AdminDashboard() {
               <div className="p-12 flex justify-center"><Loader2 className="animate-spin text-mamacare-dark" size={32} /></div>
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full min-w-[720px] text-left text-sm">
+                <table className="w-full min-w-[860px] text-left text-sm">
                   <thead className="bg-gray-50 text-gray-500 border-b border-gray-100">
                     <tr>
                       <th className="px-4 md:px-6 py-4 font-medium">Worker</th>
@@ -257,18 +343,32 @@ export default function AdminDashboard() {
                   <tbody className="divide-y divide-gray-50">
                     {workers.map((w: any) => (
                       <tr key={w._id} className="hover:bg-gray-50/50">
-                        <td className="px-4 md:px-6 py-4 font-medium text-gray-800">{w.user?.fullName || 'Unknown'}</td>
+                        <td className="px-4 md:px-6 py-4">
+                          <div>
+                            <p className="font-medium text-gray-800">{w.user?.fullName || 'Unknown'}</p>
+                            <p className="text-xs text-gray-500">{w.user?.email || '—'}</p>
+                          </div>
+                        </td>
                         <td className="px-4 md:px-6 py-4 text-gray-600">{w.professionalRole}</td>
                         <td className="px-4 md:px-6 py-4 text-gray-600">{w.facility?.name || 'N/A'}</td>
                         <td className="px-4 md:px-6 py-4">
                           {w.isVerified ? (
-                            <span className="inline-flex items-center gap-1 text-green-600 font-medium text-xs whitespace-nowrap"><CheckCircle2 size={14} /> Verified</span>
+                            <span className="inline-flex items-center gap-1 text-green-600 font-medium text-xs whitespace-nowrap">
+                              <CheckCircle2 size={14} /> Verified
+                            </span>
                           ) : (
                             <span className="text-orange-500 font-medium text-xs">Pending</span>
                           )}
                         </td>
-                        <td className="px-4 md:px-6 py-4 text-right">
-                          <button onClick={() => handleDeleteWorker(w._id)} className="text-gray-400 hover:text-red-500 p-1"><Trash2 size={18} /></button>
+                        <td className="px-4 md:px-6 py-4 text-right whitespace-nowrap">
+                          <div className="flex justify-end gap-2">
+                            <button onClick={() => openEditWorkerModal(w)} className="text-gray-400 hover:text-blue-500 p-1" title="Edit worker">
+                              <Pencil size={18} />
+                            </button>
+                            <button onClick={() => handleDeleteWorker(w._id)} className="text-gray-400 hover:text-red-500 p-1" title="Delete worker">
+                              <Trash2 size={18} />
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     ))}
@@ -281,6 +381,7 @@ export default function AdminDashboard() {
         </div>
       )}
 
+      {/* PATIENTS */}
       {activeTab === 'patients' && (
         <div className="space-y-4">
           <div className="flex justify-end">
@@ -348,7 +449,7 @@ export default function AdminDashboard() {
         </div>
       )}
 
-      {/* FACILITY MODAL — unchanged */}
+      {/* FACILITY MODAL */}
       {isFacilityModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
           <div className="absolute inset-0 bg-black/40 backdrop-blur-sm" onClick={() => setIsFacilityModalOpen(false)}></div>
@@ -379,7 +480,7 @@ export default function AdminDashboard() {
         </div>
       )}
 
-      {/* WORKER MODAL — unchanged */}
+      {/* REGISTER WORKER MODAL */}
       {isWorkerModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
           <div className="absolute inset-0 bg-black/40 backdrop-blur-sm" onClick={() => setIsWorkerModalOpen(false)}></div>
@@ -406,6 +507,7 @@ export default function AdminDashboard() {
                   <option value="DOCTOR">Doctor</option>
                   <option value="NURSE">Nurse</option>
                   <option value="MIDWIFE">Midwife</option>
+                  <option value="OTHER">Other</option>
                 </select>
               </div>
               <button type="submit" disabled={isSubmitting} className="w-full bg-mamacare-dark text-white py-3 rounded-lg font-semibold mt-2 disabled:opacity-50">
@@ -416,7 +518,60 @@ export default function AdminDashboard() {
         </div>
       )}
 
-      {/* PATIENT MODAL — unchanged */}
+      {/* EDIT WORKER MODAL */}
+      {isEditWorkerModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div className="absolute inset-0 bg-black/40 backdrop-blur-sm" onClick={() => setIsEditWorkerModalOpen(false)}></div>
+          <div className="relative bg-white rounded-2xl shadow-xl w-full max-w-md p-6 max-h-[90vh] overflow-y-auto">
+            <div className="flex justify-between items-center mb-4">
+              <h2 className="text-lg font-bold">Edit Worker</h2>
+              <button onClick={() => setIsEditWorkerModalOpen(false)} className="text-gray-400 hover:text-red-500"><X size={20} /></button>
+            </div>
+            <form onSubmit={handleUpdateWorker} className="space-y-4">
+              <div>
+                <label className="block text-xs font-medium text-gray-600 mb-1">Full Name</label>
+                <input type="text" value={editWorkerForm.fullName} onChange={e => setEditWorkerForm({...editWorkerForm, fullName: e.target.value})} className="w-full px-4 py-2 border rounded-lg" required />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-gray-600 mb-1">Phone</label>
+                <input type="text" value={editWorkerForm.phone} onChange={e => setEditWorkerForm({...editWorkerForm, phone: e.target.value})} className="w-full px-4 py-2 border rounded-lg" />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-gray-600 mb-1">Facility</label>
+                <select value={editWorkerForm.facilityId} onChange={e => setEditWorkerForm({...editWorkerForm, facilityId: e.target.value})} className="w-full px-4 py-2 border rounded-lg bg-white" required>
+                  <option value="">Select a facility...</option>
+                  {facilities.map((f: any) => <option key={f._id} value={f._id}>{f.name}</option>)}
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-gray-600 mb-1">Professional Role</label>
+                <select value={editWorkerForm.professionalRole} onChange={e => setEditWorkerForm({...editWorkerForm, professionalRole: e.target.value})} className="w-full px-4 py-2 border rounded-lg bg-white">
+                  <option value="DOCTOR">Doctor</option>
+                  <option value="NURSE">Nurse</option>
+                  <option value="MIDWIFE">Midwife</option>
+                  <option value="OTHER">Other</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-gray-600 mb-1">Availability Status</label>
+                <select value={editWorkerForm.availabilityStatus} onChange={e => setEditWorkerForm({...editWorkerForm, availabilityStatus: e.target.value})} className="w-full px-4 py-2 border rounded-lg bg-white">
+                  <option value="AVAILABLE">Available</option>
+                  <option value="UNAVAILABLE">Unavailable</option>
+                </select>
+              </div>
+              <label className="flex items-center gap-2 text-sm text-gray-700">
+                <input type="checkbox" checked={editWorkerForm.isVerified} onChange={e => setEditWorkerForm({...editWorkerForm, isVerified: e.target.checked})} className="w-4 h-4" />
+                Verified
+              </label>
+              <button type="submit" disabled={isSubmitting} className="w-full bg-mamacare-dark text-white py-3 rounded-lg font-semibold mt-2 disabled:opacity-50">
+                {isSubmitting ? 'Saving...' : 'Save Changes'}
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* PATIENT MODAL */}
       {isPatientModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
           <div className="absolute inset-0 bg-black/40 backdrop-blur-sm" onClick={() => setIsPatientModalOpen(false)}></div>
