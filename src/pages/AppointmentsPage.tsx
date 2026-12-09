@@ -27,9 +27,7 @@ export default function AppointmentsPage() {
     try {
       await updateAppointmentStatus(id, newStatus);
       setAppointments(prev => prev.map(apt => apt._id === id ? { ...apt, status: newStatus } : apt));
-      if (newStatus === 'ACCEPTED') {
-        alert("Appointment accepted! An email confirmation has been sent to the patient.");
-      }
+      if (newStatus === 'ACCEPTED') alert("Accepted! A chat room and email confirmation have been sent.");
     } catch (error: any) {
       alert(error.response?.data?.message || "Failed to update status");
     }
@@ -48,21 +46,20 @@ export default function AppointmentsPage() {
 
   const requests = appointments.filter(a => a.status === 'PENDING');
   const schedule = appointments.filter(a => ['ACCEPTED', 'ATTENDED', 'MISSED'].includes(a.status));
-
   const displayedList = activeTab === 'requests' ? requests : schedule;
 
   return (
-    <div className="max-w-[1500px] mx-auto space-y-6">
+    <div className="max-w-[1200px] mx-auto space-y-6">
       <div>
         <h1 className="text-2xl font-bold text-gray-800">Appointment Management</h1>
-        <p className="text-sm text-gray-500 mt-1">Manage patient requests and your daily schedule.</p>
+        <p className="text-sm text-gray-500 mt-1">Review patient requests and manage your schedule.</p>
       </div>
 
       <div className="flex gap-4 border-b border-gray-200">
-        <button onClick={() => setActiveTab('requests')} className={`pb-3 px-1 font-medium text-sm border-b-2 transition-colors ${activeTab === 'requests' ? 'border-mamacare-dark text-mamacare-dark' : 'border-transparent text-gray-500'}`}>
+        <button onClick={() => setActiveTab('requests')} className={`pb-3 px-1 font-medium text-sm border-b-2 ${activeTab === 'requests' ? 'border-mamacare-dark text-mamacare-dark' : 'border-transparent text-gray-500'}`}>
           Pending Requests ({requests.length})
         </button>
-        <button onClick={() => setActiveTab('schedule')} className={`pb-3 px-1 font-medium text-sm border-b-2 transition-colors ${activeTab === 'schedule' ? 'border-mamacare-dark text-mamacare-dark' : 'border-transparent text-gray-500'}`}>
+        <button onClick={() => setActiveTab('schedule')} className={`pb-3 px-1 font-medium text-sm border-b-2 ${activeTab === 'schedule' ? 'border-mamacare-dark text-mamacare-dark' : 'border-transparent text-gray-500'}`}>
           My Schedule
         </button>
       </div>
@@ -112,8 +109,8 @@ export default function AppointmentsPage() {
                     )}
                     {apt.status === 'ACCEPTED' && (
                       <div className="flex justify-end gap-2">
-                         <button onClick={() => handleStatusUpdate(apt._id, 'ATTENDED')} className="text-xs text-blue-600 font-bold hover:underline">Mark Attended</button>
-                         <button onClick={() => handleStatusUpdate(apt._id, 'MISSED')} className="text-xs text-red-600 font-bold hover:underline">Mark Missed</button>
+                         <button onClick={() => handleStatusUpdate(apt._id, 'ATTENDED')} className="text-xs bg-blue-50 text-blue-600 px-3 py-1.5 rounded-lg font-bold hover:bg-blue-100">Attended</button>
+                         <button onClick={() => handleStatusUpdate(apt._id, 'MISSED')} className="text-xs bg-gray-100 text-gray-700 px-3 py-1.5 rounded-lg font-bold hover:bg-gray-200">Missed</button>
                       </div>
                     )}
                   </td>
