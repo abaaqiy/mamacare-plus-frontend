@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { Calendar, Clock, CheckCircle, XCircle, Loader2 } from 'lucide-react';
+import { toast } from 'sonner'; // <-- IMPORT
 import { getWorkerAppointments, updateAppointmentStatus } from '../api/appointments';
 
 export default function AppointmentsPage() {
@@ -27,9 +28,13 @@ export default function AppointmentsPage() {
     try {
       await updateAppointmentStatus(id, newStatus);
       setAppointments(prev => prev.map(apt => apt._id === id ? { ...apt, status: newStatus } : apt));
-      if (newStatus === 'ACCEPTED') alert("Accepted! A chat room and email confirmation have been sent.");
+      if (newStatus === 'ACCEPTED') {
+        toast.success("Accepted! A chat room and email confirmation have been sent."); // <-- TOAST
+      } else {
+        toast.success(`Appointment marked as ${newStatus.toLowerCase()}`);
+      }
     } catch (error: any) {
-      alert(error.response?.data?.message || "Failed to update status");
+      toast.error(error.response?.data?.message || "Failed to update status"); // <-- TOAST
     }
   };
 

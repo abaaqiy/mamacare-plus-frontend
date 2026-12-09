@@ -1,10 +1,11 @@
 import { useState, useEffect } from 'react';
-import { X } from 'lucide-react';
+import { Search, Stethoscope, Loader2, X } from 'lucide-react';
+import { toast } from 'sonner'; // <-- IMPORT
 import axiosClient from '../../api/axiosClient';
 
 export default function FindDoctor() {
-  const [, setDoctors] = useState<any[]>([]);
-  const [, setIsLoading] = useState(true);
+  const [doctors, setDoctors] = useState<any[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
   
   const [selectedDoctor, setSelectedDoctor] = useState<any>(null);
   const [bookingForm, setBookingForm] = useState({ date: '', time: '', reason: '' });
@@ -25,7 +26,6 @@ export default function FindDoctor() {
     fetchDoctors();
   }, []);
 
-  // When the patient picks a date, generate the time slots based on the doctor's schedule
   const handleDateChange = (dateStr: string) => {
     setBookingForm({ ...bookingForm, date: dateStr, time: '' });
     if (!dateStr || !selectedDoctor?.workingHours) return;
@@ -39,7 +39,6 @@ export default function FindDoctor() {
       return;
     }
 
-    // Generate 30-minute slots
     const slots = [];
     let current = new Date(`${dateStr}T${daySchedule.start}:00`);
     const end = new Date(`${dateStr}T${daySchedule.end}:00`);
@@ -47,7 +46,7 @@ export default function FindDoctor() {
     while (current < end) {
       const timeString = current.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: false });
       slots.push(timeString);
-      current = new Date(current.getTime() + 30 * 60000); // Add 30 mins
+      current = new Date(current.getTime() + 30 * 60000);
     }
     setAvailableSlots(slots);
   };
@@ -66,12 +65,12 @@ export default function FindDoctor() {
         reason: bookingForm.reason
       });
       
-      alert("Appointment request sent!");
+      toast.success("Appointment request sent! The doctor will review it."); // <-- TOAST
       setSelectedDoctor(null);
       setBookingForm({ date: '', time: '', reason: '' });
       setAvailableSlots([]);
     } catch (error: any) {
-      alert(error.response?.data?.message || "Failed to book");
+      toast.error(error.response?.data?.message || "Failed to book appointment"); // <-- TOAST
     } finally {
       setIsBooking(false);
     }
@@ -79,8 +78,42 @@ export default function FindDoctor() {
 
   return (
     <div className="max-w-[1200px] mx-auto space-y-6">
-      {/* Doctor List ... (Keep your existing list) */}
-      
+      <div>
+        <h1 className="text-2xl font-bold text-gray-800">Find a Doctor</h1>
+        <p className="text-sm text-gray-500 mt-1">Search for available healthcare professionals.</p>
+      </div>
+
+      <div className="relative max-w-md">
+        <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400" size={18} />
+        <input type="text" placeholder="Search by doctor's name..." className="w-full pl-11 pr-4 py-3 bg-white border border-gray-200 rounded-xl focus:ring-2 focus:ring-mamacare-dark outline-none" />
+      </div>
+
+      {isLoading ? (
+        <div className="p-12 flex justify-center"><Loader2 className="animate-spin text-mamacare-dark" size={32} /></div>
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+          {doctors.map((doc) => (
+            <div key={doc._id} className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 flex flex-col justify-between">
+              <div>
+                <div className="flex items-center gap-4 mb-4">
+                  <div className="w-14 h-14 bg-mamacare-light/20 text-mamacare-light rounded-full flex items-center justify-center">
+                    <Stethoscope size={28} />
+                  </div>
+                  <div>
+                    <h3 className="font-bold text-gray-900">Dr. {doc.user?.fullName || 'Doctor'}</h3>
+                    <p className="text-sm text-gray-500">{doc.professionalRole}</p>
+                  </div>
+                </div>
+                <p className="text-sm text-gray-600 mb-4">Works at: <span className="font-medium text-gray-800">{doc.facility?.name || 'MamaCare Clinic'}</span></p>
+              </div>
+              <button onClick={() => setSelectedDoctor(doc)} className="w-full bg-mamacare-dark text-white py-2.5 rounded-lg font-medium hover:bg-mamacare-dark/90">
+                Book Appointment
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+
       {/* Booking Modal */}
       {selectedDoctor && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
@@ -94,13 +127,7 @@ export default function FindDoctor() {
             <form onSubmit={handleBook} className="space-y-4">
               <div>
                 <label className="block text-sm font-medium mb-1">Select Date</label>
-                <input 
-                  type="date" 
-                  value={bookingForm.date} 
-                  onChange={e => handleDateChange(e.target.value)} 
-                  className="w-full px-4 py-2 border rounded-lg" 
-                  required 
-                />
+                <input type="date" value={bookingForm.date} onChange={e => handleDateChange(e.target.value)} className="w-full px-4 py-2 border rounded-lg" required />
               </div>
 
               {bookingForm.date && (

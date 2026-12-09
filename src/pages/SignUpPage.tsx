@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { Eye, EyeOff, Loader2 } from 'lucide-react';
+import { toast } from 'sonner';
 import logo from '../assets/mamacare-logo.png';
 import axiosClient from '../api/axiosClient';
 
@@ -32,7 +33,6 @@ export default function SignUpPage() {
     const fetchFacilities = async () => {
       try {
         const res = await axiosClient.get('/facilities');
-        // Deep check to ensure we get an array no matter what
         const data = res.data?.facilities || res.data?.data || (Array.isArray(res.data) ? res.data : []);
         setFacilities(data);
       } catch (err) {
@@ -69,11 +69,12 @@ export default function SignUpPage() {
         facilityId: isPatient ? formData.facilityId : undefined
       });
       
-      alert("Account created successfully! Please log in.");
+      toast.success("Account created successfully! Please log in.");
       navigate(`/${roleContext}/login`);
       
     } catch (err: any) {
       setError(err.response?.data?.message || 'Failed to create account.');
+      toast.error(err.response?.data?.message || 'Failed to create account.');
     } finally {
       setIsLoading(false);
     }

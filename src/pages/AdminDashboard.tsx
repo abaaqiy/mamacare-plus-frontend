@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
 import { Building2, Stethoscope, Plus, Loader2, CheckCircle2, Activity, X, Pencil, Trash2 } from 'lucide-react';
+import { toast } from 'sonner';
 import { 
   getFacilities, createFacility, updateFacility, deleteFacility,
   getHealthcareWorkers, deleteWorker,
@@ -18,22 +19,18 @@ export default function AdminDashboard() {
 
   const [activeTab, setActiveTab] = useState<'overview' | 'facilities' | 'workers' | 'patients'>(initialTab);
   
-  // Data States
   const [facilities, setFacilities] = useState<any[]>([]);
   const [workers, setWorkers] = useState<any[]>([]);
   const [mothers, setMothers] = useState<any[]>([]);
   const [isLoading, setIsLoading] = useState(true);
 
-  // Modal States (Controls if the popup is visible)
   const [isFacilityModalOpen, setIsFacilityModalOpen] = useState(false);
   const [isWorkerModalOpen, setIsWorkerModalOpen] = useState(false);
   const [isPatientModalOpen, setIsPatientModalOpen] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  // Editing States
   const [editingFacilityId, setEditingFacilityId] = useState<string | null>(null);
 
-  // Form States
   const [facilityForm, setFacilityForm] = useState({ name: '', facilityType: 'HOSPITAL', address: { city: '', lga: '', state: '' }, phone: '', email: '' });
   const [workerForm, setWorkerForm] = useState({ fullName: '', email: '', phone: '', password: '', facilityId: '', professionalRole: 'DOCTOR' });
   const [patientForm, setPatientForm] = useState({ fullName: '', email: '', phone: '', password: '', facilityId: '' });
@@ -98,22 +95,36 @@ export default function AdminDashboard() {
     try {
       if (editingFacilityId) {
         await updateFacility(editingFacilityId, facilityForm);
+        toast.success("Facility updated successfully");
       } else {
         await createFacility(facilityForm);
+        toast.success("Facility created successfully");
       }
       setIsFacilityModalOpen(false);
       fetchData();
     } catch (error: any) {
-      alert(error.response?.data?.message || "Failed to save facility");
+      toast.error(error.response?.data?.message || "Failed to save facility");
     } finally { 
       setIsSubmitting(false); 
     }
   };
 
   const handleDeleteFacility = async (id: string) => {
-    if (window.confirm("Deactivate this facility?")) {
-      try { await deleteFacility(id); fetchData(); } catch (e: any) { alert("Failed to delete"); }
-    }
+    toast("Deactivate this facility?", {
+      action: {
+        label: "Confirm",
+        onClick: async () => {
+          try { 
+            await deleteFacility(id); 
+            fetchData(); 
+            toast.success("Facility deactivated"); 
+          } 
+          catch (e: any) { 
+            toast.error("Failed to delete"); 
+          }
+        }
+      },
+    });
   };
 
   // --- WORKER LOGIC ---
@@ -125,17 +136,30 @@ export default function AdminDashboard() {
       setIsWorkerModalOpen(false);
       setWorkerForm({ fullName: '', email: '', phone: '', password: '', facilityId: '', professionalRole: 'DOCTOR' });
       fetchData();
+      toast.success("Worker registered and onboarded successfully!");
     } catch (error: any) {
-      alert(error.response?.data?.message || "Failed to register worker");
+      toast.error(error.response?.data?.message || "Failed to register worker");
     } finally { 
       setIsSubmitting(false); 
     }
   };
 
   const handleDeleteWorker = async (id: string) => {
-    if (window.confirm("Delete this worker profile permanently?")) {
-      try { await deleteWorker(id); fetchData(); } catch (e: any) { alert("Failed to delete"); }
-    }
+    toast("Delete this worker profile permanently?", {
+      action: {
+        label: "Confirm",
+        onClick: async () => {
+          try { 
+            await deleteWorker(id); 
+            fetchData(); 
+            toast.success("Worker deleted"); 
+          } 
+          catch (e: any) { 
+            toast.error("Failed to delete"); 
+          }
+        }
+      },
+    });
   };
 
   // --- PATIENT LOGIC ---
@@ -147,22 +171,41 @@ export default function AdminDashboard() {
       setPatientForm({ fullName: '', email: '', phone: '', password: '', facilityId: '' });
       setIsPatientModalOpen(false);
       fetchData();
+      toast.success("Patient registered successfully!");
     } catch (error: any) {
-      alert(error.response?.data?.message || "Failed to register patient");
+      toast.error(error.response?.data?.message || "Failed to register patient");
     } finally { 
       setIsSubmitting(false); 
     }
   };
 
   const handleDeleteMother = async (id: string) => {
-    if (window.confirm("Delete this patient permanently?")) {
-      try { await deleteMother(id); fetchData(); } catch (e: any) { alert("Failed to delete"); }
-    }
+    toast("Delete this patient permanently?", {
+      action: {
+        label: "Confirm",
+        onClick: async () => {
+          try { 
+            await deleteMother(id); 
+            fetchData(); 
+            toast.success("Patient deleted"); 
+          } 
+          catch (e: any) { 
+            toast.error("Failed to delete"); 
+          }
+        }
+      },
+    });
   };
 
   const handleAssignFacility = async (motherId: string, facilityId: string) => {
     if (!facilityId) return;
-    try { await assignMotherToFacility(motherId, facilityId); fetchData(); } catch (e: any) { alert("Failed to assign facility"); }
+    try { 
+      await assignMotherToFacility(motherId, facilityId); 
+      fetchData(); 
+      toast.success("Facility assigned successfully");
+    } catch (e: any) { 
+      toast.error("Failed to assign facility"); 
+    }
   };
 
   return (

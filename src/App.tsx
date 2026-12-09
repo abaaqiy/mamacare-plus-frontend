@@ -1,4 +1,5 @@
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
+import { Toaster } from 'sonner'; // <-- IMPORT
 
 // Layouts
 import DashboardLayout from './layouts/DashboardLayout';
@@ -14,13 +15,13 @@ import SignUpPage from './pages/SignUpPage';
 import AdminDashboard from './pages/AdminDashboard';
 import AdminAppointments from './pages/AdminAppointments';
 
-// Doctor (Healthcare Worker) Pages
+// Doctor Pages
 import OverviewPage from './pages/OverviewPage';
 import AppointmentsPage from './pages/AppointmentsPage';
 import MessagesPage from './pages/MessagesPage';
 import AttendancePage from './pages/AttendancePage';
 import FollowUpPage from './pages/FollowUpPage';
-import AvailabilityPage from './pages/AvailabilityPage'; // <-- Import
+import AvailabilityPage from './pages/AvailabilityPage';
 
 // Patient Pages
 import PatientDashboard from './pages/patient/PatientDashboard';
@@ -30,24 +31,19 @@ import PatientMessages from './pages/patient/PatientMessages';
 function App() {
   return (
     <Router>
+      {/* ADD TOASTER HERE */}
+      <Toaster position="top-right" richColors closeButton />
+      
       <Routes>
-        {/* ========================================== */}
         {/* PUBLIC ROUTES */}
-        {/* ========================================== */}
         <Route path="/" element={<RoleSelectionPage />} />
-        
         <Route path="/patient/login" element={<LoginPage />} />
         <Route path="/patient/signup" element={<SignUpPage />} />
-        
         <Route path="/doctor/login" element={<LoginPage />} />
         <Route path="/doctor/signup" element={<SignUpPage />} />
-        
         <Route path="/admin/login" element={<LoginPage />} />
 
-
-        {/* ========================================== */}
         {/* PATIENT ROUTES */}
-        {/* ========================================== */}
         <Route element={<ProtectedRoute allowedRoles={['MOTHER']} />}>
           <Route path="/patient" element={<PatientLayout />}>
             <Route index element={<Navigate to="/patient/dashboard" replace />} />
@@ -57,26 +53,20 @@ function App() {
           </Route>
         </Route>
 
-
-        {/* ========================================== */}
         {/* DOCTOR ROUTES */}
-        {/* ========================================== */}
         <Route element={<ProtectedRoute allowedRoles={['HEALTH_WORKER']} />}>
           <Route path="/doctor" element={<DashboardLayout />}>
             <Route index element={<Navigate to="/doctor/dashboard" replace />} />
             <Route path="dashboard" element={<OverviewPage />} />
             <Route path="appointments" element={<AppointmentsPage />} />
-            <Route path="availability" element={<AvailabilityPage />} /> {/* <-- MOVED HERE */}
+            <Route path="availability" element={<AvailabilityPage />} />
             <Route path="messages" element={<MessagesPage />} />
             <Route path="attendance" element={<AttendancePage />} />
             <Route path="follow-up" element={<FollowUpPage />} />
           </Route>
         </Route>
 
-
-        {/* ========================================== */}
         {/* ADMIN ROUTES */}
-        {/* ========================================== */}
         <Route element={<ProtectedRoute allowedRoles={['ADMIN']} />}>
           <Route path="/admin" element={<DashboardLayout />}>
             <Route index element={<AdminDashboard />} />
@@ -87,10 +77,6 @@ function App() {
           </Route>
         </Route>
 
-
-        {/* ========================================== */}
-        {/* CATCH-ALL */}
-        {/* ========================================== */}
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </Router>
