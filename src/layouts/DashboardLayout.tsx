@@ -17,33 +17,27 @@ export default function DashboardLayout() {
   const [notifications, setNotifications] = useState<any[]>([]);
   const dropdownRef = useRef<HTMLDivElement>(null);
 
-  // Safely parse user data
   const userString = localStorage.getItem('mamacare_user');
   let user = { fullName: 'User', role: 'HEALTH_WORKER' };
   try {
     if (userString) {
       const parsed = JSON.parse(userString);
-      user = {
-        fullName: parsed.fullName || 'User',
-        role: parsed.role || 'HEALTH_WORKER'
-      };
+      user = { fullName: parsed.fullName || 'User', role: parsed.role || 'HEALTH_WORKER' };
     }
-  } catch (e) { 
-    console.error("Error parsing user data"); 
-  }
+  } catch (e) { console.error("Error parsing user data"); }
 
   const isAdmin = user.role === 'ADMIN';
 
-   let navItems = [];
+  let navItems = [];
   if (isAdmin) {
     navItems = [
       { name: 'Overview', path: '/admin', icon: <LayoutDashboard size={18} /> },
       { name: 'Facilities', path: '/admin/facilities', icon: <Building2 size={18} /> },
       { name: 'Workers', path: '/admin/workers', icon: <Stethoscope size={18} /> },
       { name: 'Patients', path: '/admin/patients', icon: <Users size={18} /> },
-      { name: 'Appointments', path: '/admin/appointments', icon: <Calendar size={18} /> }, // <-- NEW TAB
+      { name: 'Appointments', path: '/admin/appointments', icon: <Calendar size={18} /> },
     ];
-    } else {
+  } else {
     navItems = [
       { name: 'Dashboard', path: '/doctor/dashboard', icon: <LayoutDashboard size={18} /> },
       { name: 'Appointments', path: '/doctor/appointments', icon: <Calendar size={18} /> },
@@ -54,7 +48,6 @@ export default function DashboardLayout() {
     ];
   }
 
-
   useEffect(() => {
     if (isAdmin) return;
     const fetchNotifications = async () => {
@@ -62,8 +55,8 @@ export default function DashboardLayout() {
         const data = await getWorkerAppointments();
         const apts = data.appointments || [];
         const notifs = apts
-          .filter((apt: any) => apt.status === 'REQUESTED')
-          .map((apt: any) => ({ id: apt._id, message: `${apt.mother?.fullName || 'A mother'} requested an appointment.` }));
+          .filter((apt: any) => apt.status === 'PENDING') // <-- Changed to PENDING
+          .map((apt: any) => ({ id: apt._id, message: `${apt.mother?.fullName || 'A patient'} requested an appointment.` }));
         setNotifications(notifs);
       } catch (error) { console.error(error); }
     };
@@ -83,7 +76,7 @@ export default function DashboardLayout() {
   const handleLogout = () => {
     localStorage.removeItem('mamacare_token');
     localStorage.removeItem('mamacare_user');
-    navigate('/login');
+    navigate('/');
   };
 
   return (
@@ -98,8 +91,8 @@ export default function DashboardLayout() {
           
           <nav className="hidden md:flex items-center bg-[#f5f5f5] rounded-full p-1.5">
             {navItems.map((item) => {
-              const isActive = item.path === '/admin' 
-                ? location.pathname === '/admin' 
+              const isActive = item.path === '/admin' || item.path === '/doctor/dashboard'
+                ? location.pathname === item.path 
                 : location.pathname.includes(item.path);
                 
               return (
@@ -187,7 +180,9 @@ export default function DashboardLayout() {
             </div>
             <nav className="flex-1 p-4 space-y-2">
               {navItems.map((item) => {
-                const isActive = item.path === '/admin' ? location.pathname === '/admin' : location.pathname.includes(item.path);
+                const isActive = item.path === '/admin' || item.path === '/doctor/dashboard' 
+                  ? location.pathname === item.path 
+                  : location.pathname.includes(item.path);
                 return (
                   <Link key={item.name} to={item.path} onClick={() => setIsMobileMenuOpen(false)}
                     className={`flex items-center gap-3 px-4 py-3 rounded-lg font-medium transition-colors ${isActive ? 'bg-[#00765d] text-white' : 'text-gray-600 hover:bg-gray-100'}`}>

@@ -20,23 +20,22 @@ import AppointmentsPage from './pages/AppointmentsPage';
 import MessagesPage from './pages/MessagesPage';
 import AttendancePage from './pages/AttendancePage';
 import FollowUpPage from './pages/FollowUpPage';
+import AvailabilityPage from './pages/AvailabilityPage'; // <-- Import
 
 // Patient Pages
 import PatientDashboard from './pages/patient/PatientDashboard';
 import FindDoctor from './pages/patient/FindDoctor';
 import PatientMessages from './pages/patient/PatientMessages';
-import AvailabilityPage from './pages/AvailabilityPage';
 
 function App() {
   return (
     <Router>
       <Routes>
         {/* ========================================== */}
-        {/* PUBLIC ROUTES (No protection needed) */}
+        {/* PUBLIC ROUTES */}
         {/* ========================================== */}
         <Route path="/" element={<RoleSelectionPage />} />
         
-        {/* Auth Routes - MUST be outside the ProtectedRoute block */}
         <Route path="/patient/login" element={<LoginPage />} />
         <Route path="/patient/signup" element={<SignUpPage />} />
         
@@ -44,11 +43,10 @@ function App() {
         <Route path="/doctor/signup" element={<SignUpPage />} />
         
         <Route path="/admin/login" element={<LoginPage />} />
-        <Route path="availability" element={<AvailabilityPage />} />
 
 
         {/* ========================================== */}
-        {/* PATIENT ROUTES (MOTHER) - Protected */}
+        {/* PATIENT ROUTES */}
         {/* ========================================== */}
         <Route element={<ProtectedRoute allowedRoles={['MOTHER']} />}>
           <Route path="/patient" element={<PatientLayout />}>
@@ -61,13 +59,14 @@ function App() {
 
 
         {/* ========================================== */}
-        {/* DOCTOR ROUTES - Protected */}
+        {/* DOCTOR ROUTES */}
         {/* ========================================== */}
         <Route element={<ProtectedRoute allowedRoles={['HEALTH_WORKER']} />}>
           <Route path="/doctor" element={<DashboardLayout />}>
             <Route index element={<Navigate to="/doctor/dashboard" replace />} />
             <Route path="dashboard" element={<OverviewPage />} />
             <Route path="appointments" element={<AppointmentsPage />} />
+            <Route path="availability" element={<AvailabilityPage />} /> {/* <-- MOVED HERE */}
             <Route path="messages" element={<MessagesPage />} />
             <Route path="attendance" element={<AttendancePage />} />
             <Route path="follow-up" element={<FollowUpPage />} />
@@ -76,7 +75,7 @@ function App() {
 
 
         {/* ========================================== */}
-        {/* ADMIN ROUTES - Protected */}
+        {/* ADMIN ROUTES */}
         {/* ========================================== */}
         <Route element={<ProtectedRoute allowedRoles={['ADMIN']} />}>
           <Route path="/admin" element={<DashboardLayout />}>
@@ -90,7 +89,7 @@ function App() {
 
 
         {/* ========================================== */}
-        {/* CATCH-ALL (Redirects unknown URLs) */}
+        {/* CATCH-ALL */}
         {/* ========================================== */}
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
