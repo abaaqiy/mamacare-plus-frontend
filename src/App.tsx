@@ -28,6 +28,8 @@ import PatientDashboard from './pages/patient/PatientDashboard';
 import FindDoctor from './pages/patient/FindDoctor';
 import PatientMessages from './pages/patient/PatientMessages';
 
+import PatientProfile from './pages/patient/PatientProfile';
+
 function App() {
   return (
     <Router>
@@ -50,6 +52,7 @@ function App() {
             <Route path="dashboard" element={<PatientDashboard />} />
             <Route path="find-doctor" element={<FindDoctor />} />
             <Route path="messages" element={<PatientMessages />} />
+            <Route path="profile" element={<PatientProfile />} />
           </Route>
         </Route>
 

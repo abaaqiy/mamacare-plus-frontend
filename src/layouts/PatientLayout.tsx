@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { Outlet, Link, useLocation, useNavigate } from 'react-router-dom';
-import { LayoutDashboard, Search, MessageSquare, LogOut, Menu, X } from 'lucide-react';
+import { LayoutDashboard, Search, MessageSquare, LogOut, Menu, X, User } from 'lucide-react';
 import logo from '../assets/mamacare-logo.png';
+
 
 export default function PatientLayout() {
   const location = useLocation();
@@ -12,11 +13,12 @@ export default function PatientLayout() {
   let user = { fullName: 'Patient' };
   try { if (userString) user = JSON.parse(userString); } catch (e) {}
 
-  const navItems = [
-    { name: 'Overview', path: '/patient/dashboard', icon: <LayoutDashboard size={18} /> },
-    { name: 'Find a Doctor', path: '/patient/find-doctor', icon: <Search size={18} /> },
-    { name: 'Messages', path: '/patient/messages', icon: <MessageSquare size={18} /> },
-  ];
+ const navItems = [
+  { name: 'Overview', path: '/patient/dashboard', icon: <LayoutDashboard size={18} /> },
+  { name: 'Find a Doctor', path: '/patient/find-doctor', icon: <Search size={18} /> },
+  { name: 'Messages', path: '/patient/messages', icon: <MessageSquare size={18} /> },
+  { name: 'My Profile', path: '/patient/profile', icon: <User size={18} /> }, // <-- NEW
+];
 
   const handleLogout = () => {
     localStorage.removeItem('mamacare_token');
