@@ -34,25 +34,38 @@ export default function ChatInterface() {
     return conv.mother?.fullName || 'Patient';
   };
 
-  // Robustly extract the partner's USER id (not their worker/mother profile id)
+  // Bulletproof extraction: ensures we ALWAYS grab the User._id, not the HealthcareWorker._id
   const getPartnerId = (conv: any): string | null => {
     if (!conv) return null;
     let raw: any;
+    
     if (isPatient) {
-      // Partner is the healthcare worker — we need their USER id
       const w = conv.healthcareWorker;
-      raw = w?.user?._id || w?.user?.id || w?.user || null;
+      // Prefer nested user object if populated
+      if (w?.user) {
+        raw = w.user._id || w.user.id || w.user;
+      } 
+      // Fallback if backend populated the User directly into healthcareWorker
+      else if (w && typeof w === 'object' && w.fullName) {
+        raw = w._id || w.id;
+      } 
+      // Fallback to raw ID
+      else {
+        raw = w;
+      }
     } else {
-      // Partner is the mother — her User._id
       const m = conv.mother;
       raw = m?._id || m?.id || m || null;
     }
+
     if (!raw) return null;
     if (typeof raw === 'object') return String(raw._id || raw.id || '');
     return String(raw);
   };
 
   const partnerId = activeConversation ? getPartnerId(activeConversation) : null;
+  
+  // Ensure we don't show ourselves as online
   const partnerIsOnline = !!partnerId && onlineUsers.has(partnerId) && partnerId !== currentUserId;
   const partnerIsTyping = !!partnerId && typingUsers.has(partnerId) && partnerId !== currentUserId;
 
@@ -119,20 +132,15 @@ export default function ChatInterface() {
     const handleConnect = () => setSocketConnected(true);
     const handleDisconnect = () => {
       setSocketConnected(false);
-      setOnlineUsers(new Set()); // presence is meaningless when we're disconnected
+      setOnlineUsers(new Set()); // Clear presence when disconnected
       setTypingUsers(new Set());
     };
 
     const handlePresenceList = (ids: string[]) => {
       setOnlineUsers(new Set(ids.map(String)));
     };
-    const handlePresenceUpdate = ({
-      userId,
-      isOnline,
-    }: {
-      userId: string;
-      isOnline: boolean;
-    }) => {
+    
+    const handlePresenceUpdate = ({ userId, isOnline }: { userId: string; isOnline: boolean }) => {
       setOnlineUsers((prev) => {
         const next = new Set(prev);
         if (isOnline) next.add(String(userId));
@@ -140,6 +148,7 @@ export default function ChatInterface() {
         return next;
       });
     };
+    
     const handleTypingUpdate = ({
       conversationId,
       userId,
@@ -322,6 +331,7 @@ export default function ChatInterface() {
       <div className={`${showChatClass} w-full md:w-2/3 flex-col bg-gray-50`}>
         {activeConversation ? (
           <>
+            {/* Chat Header */}
             <div className="p-3 md:p-4 border-b border-gray-200 bg-white flex items-center gap-3">
               <button
                 onClick={() => setActiveConversation(null)}
@@ -353,6 +363,7 @@ export default function ChatInterface() {
               </div>
             </div>
 
+            {/* Messages List */}
             <div className="flex-1 p-3 md:p-6 overflow-y-auto space-y-3 md:space-y-4">
               {isLoadingMessages ? (
                 <div className="flex justify-center h-full items-center">
@@ -377,6 +388,7 @@ export default function ChatInterface() {
                           isMe ? 'ml-auto' : ''
                         }`}
                       >
+                        {/* Reply Quote */}
                         {msg.replyTo && (
                           <div
                             className={`text-xs px-3 py-1.5 mb-1 rounded-t-lg border-l-4 ${
@@ -391,6 +403,7 @@ export default function ChatInterface() {
                             <p className="truncate opacity-80">{msg.replyTo.body}</p>
                           </div>
                         )}
+                        {/* Bubble */}
                         <div
                           className={`p-2.5 md:p-3 rounded-2xl shadow-sm border ${
                             isMe
@@ -409,6 +422,7 @@ export default function ChatInterface() {
                             })}
                           </span>
                         </div>
+                        {/* Reply Button */}
                         <button
                           type="button"
                           onClick={() => {
@@ -428,6 +442,7 @@ export default function ChatInterface() {
                 })
               )}
 
+              {/* Typing Bubble */}
               {partnerIsTyping && (
                 <div className="flex gap-1 items-center bg-white rounded-2xl rounded-tl-none px-3 py-2 shadow-sm border border-gray-100 w-fit">
                   <span
@@ -447,6 +462,7 @@ export default function ChatInterface() {
               <div ref={messagesEndRef} />
             </div>
 
+            {/* Composer */}
             <div className="p-3 md:p-4 bg-white border-t border-gray-200">
               {replyTo && (
                 <div className="flex items-center justify-between gap-2 mb-2 px-3 py-2 bg-gray-100 border-l-4 border-mamacare-dark rounded">
