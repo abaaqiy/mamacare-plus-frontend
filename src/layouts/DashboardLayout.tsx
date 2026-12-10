@@ -1,21 +1,9 @@
 import { useState, useEffect, useRef } from 'react';
 import { Outlet, Link, useLocation, useNavigate } from 'react-router-dom';
 import {
-  Bell,
-  LogOut,
-  Search,
-  Calendar,
-  MessageSquare,
-  Activity,
-  LayoutDashboard,
-  Menu,
-  X,
-  CheckCircle,
-  Building2,
-  Stethoscope,
-  ShieldCheck,
-  Users,
-  Clock,
+  Bell, LogOut, Search, Calendar, MessageSquare, Activity,
+  LayoutDashboard, Menu, X, CheckCircle, Building2, Stethoscope,
+  ShieldCheck, Users, Clock,
 } from 'lucide-react';
 import logo from '../assets/mamacare-logo.png';
 import { getWorkerAppointments } from '../api/appointments';
@@ -32,15 +20,15 @@ export default function DashboardLayout() {
   const [notifications, setNotifications] = useState<any[]>([]);
   const dropdownRef = useRef<HTMLDivElement>(null);
 
-  // Reactive user state — updates on `mamacare:user-updated` and cross-tab storage events
+  // Extract current search term from URL
+  const searchParams = new URLSearchParams(location.search);
+  const currentSearch = searchParams.get('search') || '';
+
   const [user, setUser] = useState<StoredUser>(() => {
     try {
       const raw = localStorage.getItem('mamacare_user');
       const parsed = raw ? JSON.parse(raw) : {};
-      return {
-        fullName: parsed.fullName || 'User',
-        role: parsed.role || 'HEALTH_WORKER',
-      };
+      return { fullName: parsed.fullName || 'User', role: parsed.role || 'HEALTH_WORKER' };
     } catch {
       return { fullName: 'User', role: 'HEALTH_WORKER' };
     }
@@ -51,10 +39,7 @@ export default function DashboardLayout() {
       try {
         const raw = localStorage.getItem('mamacare_user');
         const parsed = raw ? JSON.parse(raw) : {};
-        setUser({
-          fullName: parsed.fullName || 'User',
-          role: parsed.role || 'HEALTH_WORKER',
-        });
+        setUser({ fullName: parsed.fullName || 'User', role: parsed.role || 'HEALTH_WORKER' });
       } catch {
         setUser({ fullName: 'User', role: 'HEALTH_WORKER' });
       }
@@ -68,6 +53,19 @@ export default function DashboardLayout() {
   }, []);
 
   const isAdmin = user.role === 'ADMIN';
+
+  // Add a Search handler
+  const handleSearchChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const value = e.target.value;
+    const params = new URLSearchParams(location.search);
+    if (value) {
+      params.set('search', value);
+    } else {
+      params.delete('search');
+    }
+    // Update the URL without reloading the page
+    navigate({ pathname: location.pathname, search: params.toString() }, { replace: true });
+  };
 
   const navItems = isAdmin
     ? [
@@ -92,25 +90,18 @@ export default function DashboardLayout() {
       try {
         const data = await getWorkerAppointments();
         const apts = data.appointments || [];
-        const notifs = apts
-          .filter((apt: any) => apt.status === 'PENDING')
-          .map((apt: any) => ({
-            id: apt._id,
-            message: `${apt.mother?.fullName || 'A patient'} requested an appointment.`,
-          }));
+        const notifs = apts.filter((apt: any) => apt.status === 'PENDING').map((apt: any) => ({
+          id: apt._id, message: `${apt.mother?.fullName || 'A patient'} requested an appointment.`,
+        }));
         setNotifications(notifs);
-      } catch (error) {
-        console.error(error);
-      }
+      } catch (error) { console.error(error); }
     };
     fetchNotifications();
   }, [isAdmin]);
 
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
-      if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) {
-        setIsNotificationsOpen(false);
-      }
+      if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) setIsNotificationsOpen(false);
     };
     document.addEventListener('mousedown', handleClickOutside);
     return () => document.removeEventListener('mousedown', handleClickOutside);
@@ -130,31 +121,13 @@ export default function DashboardLayout() {
     <div className="min-h-screen flex flex-col bg-[#F4F7F6]">
       <header className="bg-white px-4 md:px-8 py-4 flex items-center justify-between sticky top-0 z-40 border-b border-gray-100">
         <div className="flex items-center gap-6">
-          <button
-            className="md:hidden p-2 text-gray-600"
-            onClick={() => setIsMobileMenuOpen(true)}
-          >
-            <Menu size={24} />
-          </button>
+          <button className="md:hidden p-2 text-gray-600" onClick={() => setIsMobileMenuOpen(true)}><Menu size={24} /></button>
           <img src={logo} alt="MamaCare+" className="h-10 object-contain" />
-
           <nav className="hidden md:flex items-center bg-[#f5f5f5] rounded-full p-1.5">
             {navItems.map((item) => {
-              const isActive =
-                item.path === '/admin' || item.path === '/doctor/dashboard'
-                  ? location.pathname === item.path
-                  : location.pathname.includes(item.path);
-
+              const isActive = item.path === '/admin' || item.path === '/doctor/dashboard' ? location.pathname === item.path : location.pathname.includes(item.path);
               return (
-                <Link
-                  key={item.name}
-                  to={item.path}
-                  className={`px-5 py-2 rounded-full text-sm font-medium transition-all duration-200 flex items-center gap-2 ${
-                    isActive
-                      ? 'bg-[#00765d] text-white shadow-sm'
-                      : 'text-gray-500 hover:text-gray-800'
-                  }`}
-                >
+                <Link key={item.name} to={item.path} className={`px-5 py-2 rounded-full text-sm font-medium transition-all duration-200 flex items-center gap-2 ${isActive ? 'bg-[#00765d] text-white shadow-sm' : 'text-gray-500 hover:text-gray-800'}`}>
                   {item.icon} {item.name}
                 </Link>
               );
@@ -163,50 +136,31 @@ export default function DashboardLayout() {
         </div>
 
         <div className="flex items-center gap-4">
+          {/* FUNCTIONAL SEARCH BAR */}
           <div className="relative hidden md:block">
-            <Search
-              className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400"
-              size={18}
-            />
-            <input
-              type="text"
-              placeholder={isAdmin ? 'Search system...' : 'Search patients...'}
-              className="pl-11 pr-4 py-2.5 bg-[#f5f5f5] border border-transparent rounded-full text-sm focus:outline-none focus:ring-2 focus:ring-[#00765d] focus:bg-white transition-all w-64"
+            <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400" size={18} />
+            <input 
+              type="text" 
+              placeholder={isAdmin ? "Search system..." : "Search patients..."} 
+              value={currentSearch}
+              onChange={handleSearchChange}
+              className="pl-11 pr-4 py-2.5 bg-[#f5f5f5] border border-transparent rounded-full text-sm focus:outline-none focus:ring-2 focus:ring-[#00765d] focus:bg-white transition-all w-64" 
             />
           </div>
 
           {!isAdmin && (
             <div className="relative" ref={dropdownRef}>
-              <button
-                onClick={() => setIsNotificationsOpen(!isNotificationsOpen)}
-                className="w-11 h-11 flex items-center justify-center bg-[#f5f5f5] rounded-full text-gray-600 hover:bg-gray-200 transition-colors relative"
-              >
+              <button onClick={() => setIsNotificationsOpen(!isNotificationsOpen)} className="w-11 h-11 flex items-center justify-center bg-[#f5f5f5] rounded-full text-gray-600 hover:bg-gray-200 transition-colors relative">
                 <Bell size={20} />
-                {notifications.length > 0 && (
-                  <span className="absolute top-2.5 right-2.5 w-2 h-2 bg-red-500 rounded-full border-2 border-white"></span>
-                )}
+                {notifications.length > 0 && <span className="absolute top-2.5 right-2.5 w-2 h-2 bg-red-500 rounded-full border-2 border-white"></span>}
               </button>
-
               {isNotificationsOpen && (
                 <div className="absolute right-0 mt-2 w-80 max-w-[calc(100vw-2rem)] bg-white rounded-xl shadow-xl border border-gray-200 z-50">
-                  <div className="p-4 border-b border-gray-100 font-bold">
-                    Notifications
-                  </div>
+                  <div className="p-4 border-b border-gray-100 font-bold">Notifications</div>
                   <div className="max-h-64 overflow-y-auto">
-                    {notifications.length === 0 ? (
-                      <div className="p-4 text-center text-sm text-gray-500">
-                        No new notifications
-                      </div>
-                    ) : (
-                      notifications.map((n) => (
-                        <div
-                          key={n.id}
-                          className="p-4 border-b hover:bg-gray-50 text-sm"
-                        >
-                          {n.message}
-                        </div>
-                      ))
-                    )}
+                    {notifications.length === 0 ? <div className="p-4 text-center text-sm text-gray-500">No new notifications</div> : notifications.map((n) => (
+                      <div key={n.id} className="p-4 border-b hover:bg-gray-50 text-sm">{n.message}</div>
+                    ))}
                   </div>
                 </div>
               )}
@@ -219,26 +173,11 @@ export default function DashboardLayout() {
                 <p className="text-sm font-bold text-gray-900">{displayName}</p>
                 {isAdmin && <ShieldCheck size={16} className="text-orange-500" />}
               </div>
-              <p className="text-[11px] text-gray-500 uppercase tracking-wide">
-                {isAdmin ? 'SYSTEM ADMIN' : 'HEALTHCARE WORKER'}
-              </p>
+              <p className="text-[11px] text-gray-500 uppercase tracking-wide">{isAdmin ? 'SYSTEM ADMIN' : 'HEALTHCARE WORKER'}</p>
             </div>
-            <div
-              className={`w-10 h-10 rounded-full flex items-center justify-center text-white font-bold ${
-                isAdmin ? 'bg-orange-500' : 'bg-[#00765d]'
-              }`}
-            >
-              {initial}
-            </div>
+            <div className={`w-10 h-10 rounded-full flex items-center justify-center text-white font-bold ${isAdmin ? 'bg-orange-500' : 'bg-[#00765d]'}`}>{initial}</div>
           </div>
-
-          <button
-            onClick={handleLogout}
-            className="p-2 text-gray-400 hover:text-red-600 transition-colors ml-2"
-            title="Logout"
-          >
-            <LogOut size={20} />
-          </button>
+          <button onClick={handleLogout} className="p-2 text-gray-400 hover:text-red-600 transition-colors ml-2" title="Logout"><LogOut size={20} /></button>
         </div>
       </header>
 
@@ -246,44 +185,20 @@ export default function DashboardLayout() {
         <Outlet />
       </main>
 
-      {/* Mobile Menu */}
       {isMobileMenuOpen && (
         <div className="fixed inset-0 z-50 flex md:hidden">
-          <div
-            className="absolute inset-0 bg-black/50"
-            onClick={() => setIsMobileMenuOpen(false)}
-          ></div>
+          <div className="absolute inset-0 bg-black/50" onClick={() => setIsMobileMenuOpen(false)}></div>
           <div className="relative w-64 bg-white h-full shadow-2xl flex flex-col">
             <div className="p-4 border-b flex justify-between items-center">
               <img src={logo} alt="MamaCare+" className="h-8" />
-              <button
-                onClick={() => setIsMobileMenuOpen(false)}
-                className="text-gray-500"
-              >
-                <X size={24} />
-              </button>
+              <button onClick={() => setIsMobileMenuOpen(false)} className="text-gray-500"><X size={24} /></button>
             </div>
             <nav className="flex-1 p-4 space-y-2">
-              {navItems.map((item) => {
-                const isActive =
-                  item.path === '/admin' || item.path === '/doctor/dashboard'
-                    ? location.pathname === item.path
-                    : location.pathname.includes(item.path);
-                return (
-                  <Link
-                    key={item.name}
-                    to={item.path}
-                    onClick={() => setIsMobileMenuOpen(false)}
-                    className={`flex items-center gap-3 px-4 py-3 rounded-lg font-medium transition-colors ${
-                      isActive
-                        ? 'bg-[#00765d] text-white'
-                        : 'text-gray-600 hover:bg-gray-100'
-                    }`}
-                  >
-                    {item.icon} {item.name}
-                  </Link>
-                );
-              })}
+              {navItems.map((item) => (
+                <Link key={item.name} to={item.path} onClick={() => setIsMobileMenuOpen(false)} className={`flex items-center gap-3 px-4 py-3 rounded-lg font-medium transition-colors ${location.pathname.includes(item.path) ? 'bg-[#00765d] text-white' : 'text-gray-600 hover:bg-gray-100'}`}>
+                  {item.icon} {item.name}
+                </Link>
+              ))}
             </nav>
           </div>
         </div>
