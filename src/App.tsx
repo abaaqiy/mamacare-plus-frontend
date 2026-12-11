@@ -11,7 +11,11 @@ import LoginPage from './pages/LoginPage';
 import SignUpPage from './pages/SignUpPage';
 
 // Patient Pages
+import PatientDashboard from './pages/patient/PatientDashboard'; // Added missing import
 import BookAppointment from './pages/BookAppointment'; 
+import PatientMessages from './pages/patient/PatientMessages'; // Added missing import
+import PatientProfile from './pages/patient/PatientProfile';
+import HealthRecords from './pages/patient/HealthRecords';
 
 // Doctor Pages
 import OverviewPage from './pages/OverviewPage';
@@ -25,8 +29,6 @@ import FollowUpPage from './pages/FollowUpPage';
 import AdminDashboard from './pages/AdminDashboard';
 import AdminAppointments from './pages/AdminAppointments';
 import FacilityDashboard from './pages/FacilityDashboard';
-import PatientDashboard from './pages/patient/PatientDashboard';
-import PatientMessages from './pages/patient/PatientMessages';
 
 function App() {
   return (
@@ -36,7 +38,7 @@ function App() {
         {/* Public Routes */}
         <Route path="/" element={<LoginPage />} />
         <Route path="/patient/signup" element={<SignUpPage />} />
-        <Route path="/doctor/signup" element={<SignUpPage />} /> {/* Will be blocked inside the component */}
+        <Route path="/doctor/signup" element={<SignUpPage />} />
 
         {/* Patient Routes */}
         <Route element={<ProtectedRoute allowedRoles={['MOTHER']} />}>
@@ -45,8 +47,8 @@ function App() {
             <Route path="dashboard" element={<PatientDashboard />} />
             <Route path="book" element={<BookAppointment />} />
             <Route path="messages" element={<PatientMessages />} />
-            <Route path="profile" element={<MessagesPage />} />
-            <Route path="records" element={<Navigate to="/patient/dashboard" replace />} />
+            <Route path="profile" element={<PatientProfile />} />
+            <Route path="records" element={<HealthRecords />} />
           </Route>
         </Route>
 

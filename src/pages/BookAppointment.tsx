@@ -6,18 +6,14 @@ import axiosClient from '../api/axiosClient';
 
 export default function BookAppointment() {
   const navigate = useNavigate();
-  const [step, setStep] = useState<1 | 2>(1); // Only 2 steps now
-  
+  const [step, setStep] = useState<1 | 2>(1); 
   const [facilities, setFacilities] = useState<any[]>([]);
   const [isLoadingFacilities, setIsLoadingFacilities] = useState(true);
   const [selectedFacility, setSelectedFacility] = useState<any>(null);
-
   const [date, setDate] = useState('');
   const [time, setTime] = useState('');
   const [reason, setReason] = useState('');
   const [isBooking, setIsBooking] = useState(false);
-
-  // Hardcoded time slots since we don't pick a doctor yet
   const standardSlots = ["09:00", "10:00", "11:00", "12:00", "14:00", "15:00", "16:00"];
 
   useEffect(() => {
@@ -25,41 +21,23 @@ export default function BookAppointment() {
       try {
         const res = await axiosClient.get('/facilities');
         setFacilities(res.data.facilities || res.data || []);
-      } catch (error) {
-        toast.error('Failed to load facilities');
-      } finally {
-        setIsLoadingFacilities(false);
-      }
+      } catch (error) { toast.error('Failed to load facilities'); } finally { setIsLoadingFacilities(false); }
     };
     fetchFacilities();
   }, []);
 
-  const handleSelectFacility = (facility: any) => {
-    setSelectedFacility(facility);
-    setStep(2);
-  };
+  const handleSelectFacility = (facility: any) => { setSelectedFacility(facility); setStep(2); };
 
   const handleBook = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!time || !date) return toast.error('Please select a date and time');
-    
     setIsBooking(true);
     try {
       const scheduledAt = new Date(`${date}T${time}:00`).toISOString();
-      
-      await axiosClient.post('/appointments', {
-        facilityId: selectedFacility._id,
-        scheduledAt,
-        reason,
-      });
-      
+      await axiosClient.post('/appointments', { facilityId: selectedFacility._id, scheduledAt, reason });
       toast.success('Appointment requested! The facility will assign a doctor shortly.');
       navigate('/patient/dashboard');
-    } catch (error: any) {
-      toast.error(error.response?.data?.message || 'Failed to book appointment');
-    } finally {
-      setIsBooking(false);
-    }
+    } catch (error: any) { toast.error(error.response?.data?.message || 'Failed to book'); } finally { setIsBooking(false); }
   };
 
   const tomorrowISO = new Date(Date.now() + 86400000).toISOString().split('T')[0];
@@ -67,13 +45,8 @@ export default function BookAppointment() {
   return (
     <div className="max-w-3xl mx-auto space-y-6">
       <div className="flex items-center gap-4 mb-8">
-        <button onClick={() => step > 1 ? setStep(1) : navigate(-1)} className="p-2 hover:bg-gray-100 rounded-full transition-colors">
-          <ArrowLeft size={24} className="text-gray-600" />
-        </button>
-        <div>
-          <h1 className="text-2xl font-bold text-gray-800">Book Appointment</h1>
-          <p className="text-sm text-gray-500">Step {step} of 2</p>
-        </div>
+        <button onClick={() => step > 1 ? setStep(1) : navigate(-1)} className="p-2 hover:bg-gray-100 rounded-full transition-colors"><ArrowLeft size={24} className="text-gray-600" /></button>
+        <div><h1 className="text-2xl font-bold text-gray-800">Book Appointment</h1><p className="text-sm text-gray-500">Step {step} of 2</p></div>
       </div>
 
       {step === 1 && (
@@ -83,10 +56,7 @@ export default function BookAppointment() {
             <div className="grid gap-4">
               {facilities.map(f => (
                 <div key={f._id} onClick={() => handleSelectFacility(f)} className="bg-white p-5 rounded-2xl border border-gray-100 shadow-sm hover:border-mamacare-dark hover:shadow-md cursor-pointer transition-all flex justify-between items-center group">
-                  <div>
-                    <h3 className="font-bold text-gray-800 text-lg group-hover:text-mamacare-dark">{f.name}</h3>
-                    <p className="text-sm text-gray-500">{f.address?.city}, {f.address?.state}</p>
-                  </div>
+                  <div><h3 className="font-bold text-gray-800 text-lg group-hover:text-mamacare-dark">{f.name}</h3><p className="text-sm text-gray-500">{f.address?.city}, {f.address?.state}</p></div>
                   <CheckCircle2 size={24} className="text-gray-200 group-hover:text-mamacare-dark transition-colors" />
                 </div>
               ))}
@@ -97,36 +67,18 @@ export default function BookAppointment() {
 
       {step === 2 && (
         <form onSubmit={handleBook} className="bg-white rounded-2xl border border-gray-100 shadow-sm p-6 space-y-6">
-          <div className="bg-[#f0f7f5] p-4 rounded-xl flex items-center gap-4 text-sm">
-            <div><span className="text-gray-500 block text-xs">Facility</span><strong className="text-gray-800">{selectedFacility?.name}</strong></div>
-          </div>
-
-          <div>
-            <label className="block text-sm font-medium mb-1">Select Date</label>
-            <input type="date" value={date} min={tomorrowISO} onChange={(e) => setDate(e.target.value)} className="w-full px-4 py-3 border rounded-lg focus:ring-2 focus:ring-mamacare-dark" required />
-          </div>
-
+          <div className="bg-[#f0f7f5] p-4 rounded-xl flex items-center gap-4 text-sm"><div><span className="text-gray-500 block text-xs">Facility</span><strong className="text-gray-800">{selectedFacility?.name}</strong></div></div>
+          <div><label className="block text-sm font-medium mb-1">Select Date</label><input type="date" value={date} min={tomorrowISO} onChange={(e) => setDate(e.target.value)} className="w-full px-4 py-3 border rounded-lg focus:ring-2 focus:ring-mamacare-dark" required /></div>
           {date && (
             <div>
               <label className="block text-sm font-medium mb-2">Available Slots</label>
               <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
-                {standardSlots.map(slot => (
-                  <button key={slot} type="button" onClick={() => setTime(slot)} className={`py-2 text-sm font-medium rounded-lg border ${time === slot ? 'bg-mamacare-dark text-white border-mamacare-dark' : 'bg-white border-gray-200 hover:bg-gray-50'}`}>
-                    {slot}
-                  </button>
-                ))}
+                {standardSlots.map(slot => <button key={slot} type="button" onClick={() => setTime(slot)} className={`py-2 text-sm font-medium rounded-lg border ${time === slot ? 'bg-mamacare-dark text-white border-mamacare-dark' : 'bg-white border-gray-200 hover:bg-gray-50'}`}>{slot}</button>)}
               </div>
             </div>
           )}
-
-          <div>
-            <label className="block text-sm font-medium mb-1">Reason for Visit</label>
-            <textarea value={reason} onChange={(e) => setReason(e.target.value)} className="w-full px-4 py-3 border rounded-lg focus:ring-2 focus:ring-mamacare-dark" rows={3} placeholder="Briefly describe your symptoms..." required />
-          </div>
-
-          <button type="submit" disabled={isBooking || !time} className="w-full bg-mamacare-dark text-white py-3 rounded-lg font-semibold disabled:opacity-50 flex justify-center items-center gap-2">
-            {isBooking ? <Loader2 className="animate-spin" size={18} /> : 'Send Booking Request'}
-          </button>
+          <div><label className="block text-sm font-medium mb-1">Reason for Visit</label><textarea value={reason} onChange={(e) => setReason(e.target.value)} className="w-full px-4 py-3 border rounded-lg focus:ring-2 focus:ring-mamacare-dark" rows={3} placeholder="Briefly describe your symptoms..." required /></div>
+          <button type="submit" disabled={isBooking || !time} className="w-full bg-mamacare-dark text-white py-3 rounded-lg font-semibold disabled:opacity-50 flex justify-center items-center gap-2">{isBooking ? <Loader2 className="animate-spin" size={18} /> : 'Send Booking Request'}</button>
         </form>
       )}
     </div>
