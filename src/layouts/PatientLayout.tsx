@@ -20,7 +20,6 @@ export default function PatientLayout() {
   const navigate = useNavigate();
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
-  // Reactive user state — updates on `mamacare:user-updated` and cross-tab storage events
   const [user, setUser] = useState<StoredUser>(() => {
     try {
       const raw = localStorage.getItem('mamacare_user');
@@ -39,7 +38,6 @@ export default function PatientLayout() {
         setUser({ fullName: 'Patient' });
       }
     };
-
     window.addEventListener('mamacare:user-updated', syncUser);
     window.addEventListener('storage', syncUser);
     return () => {
@@ -50,7 +48,8 @@ export default function PatientLayout() {
 
   const navItems = [
     { name: 'Overview', path: '/patient/dashboard', icon: <LayoutDashboard size={18} /> },
-    { name: 'Find a Doctor', path: '/patient/find-doctor', icon: <Search size={18} /> },
+    // Updated path and name
+    { name: 'Book Appointment', path: '/patient/book', icon: <Search size={18} /> }, 
     { name: 'Messages', path: '/patient/messages', icon: <MessageSquare size={18} /> },
     { name: 'Health Records', path: '/patient/records', icon: <FileText size={18} /> },
     { name: 'My Profile', path: '/patient/profile', icon: <User size={18} /> },
@@ -119,7 +118,6 @@ export default function PatientLayout() {
         <Outlet />
       </main>
 
-      {/* Mobile Menu */}
       {isMobileMenuOpen && (
         <div className="fixed inset-0 z-50 flex md:hidden">
           <div
