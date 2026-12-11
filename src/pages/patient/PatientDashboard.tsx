@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Calendar, Clock, Loader2, ArrowRight } from 'lucide-react';
+import { Calendar, Clock, Loader2, ArrowRight, UserCheck } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
 import axiosClient from '../../api/axiosClient';
@@ -19,7 +19,7 @@ export default function PatientDashboard() {
           getMotherFollowUps(),
         ]);
         setAppointments(apptRes.data.appointments || []);
-        setFollowUps(fuRes.followUps || []);
+        setFollowUps(fuRes.data.followUps || []);
       } catch (error) {
         console.error('Failed to fetch dashboard data', error);
       } finally {
@@ -45,7 +45,8 @@ export default function PatientDashboard() {
 
   const getStatusBadge = (status: string) => {
     switch (status) {
-      case 'PENDING': return <span className="bg-orange-100 text-orange-700 px-2 py-1 rounded-md text-[10px] md:text-xs font-bold whitespace-nowrap">Awaiting Approval</span>;
+      case 'PENDING': return <span className="bg-orange-100 text-orange-700 px-2 py-1 rounded-md text-[10px] md:text-xs font-bold whitespace-nowrap">Pending Facility Review</span>;
+      case 'ASSIGNED': return <span className="bg-purple-100 text-purple-700 px-2 py-1 rounded-md text-[10px] md:text-xs font-bold whitespace-nowrap flex items-center gap-1"><UserCheck size={12} /> Doctor Assigned</span>;
       case 'ACCEPTED': return <span className="bg-green-100 text-green-700 px-2 py-1 rounded-md text-[10px] md:text-xs font-bold whitespace-nowrap">Confirmed</span>;
       case 'REJECTED': return <span className="bg-red-100 text-red-700 px-2 py-1 rounded-md text-[10px] md:text-xs font-bold whitespace-nowrap">Rejected</span>;
       case 'CANCELLED': return <span className="bg-gray-100 text-gray-700 px-2 py-1 rounded-md text-[10px] md:text-xs font-bold whitespace-nowrap">Cancelled</span>;
@@ -79,7 +80,11 @@ export default function PatientDashboard() {
             {appointments.map((apt) => (
               <div key={apt._id} className="border border-gray-100 rounded-xl p-4 flex flex-col md:flex-row justify-between items-start md:items-center gap-4 hover:shadow-md transition-shadow">
                 <div className="w-full md:w-auto">
-                  <h3 className="font-bold text-sm md:text-base text-gray-900">Dr. {apt.healthcareWorker?.user?.fullName || 'Doctor'}</h3>
+                  <h3 className="font-bold text-sm md:text-base text-gray-900">
+                    {apt.healthcareWorker?.user?.fullName 
+                      ? `Dr. ${apt.healthcareWorker.user.fullName}` 
+                      : 'Awaiting Doctor Assignment'}
+                  </h3>
                   <p className="text-xs md:text-sm text-gray-500">{apt.facility?.name || 'MamaCare Clinic'}</p>
                   <p className="text-xs md:text-sm font-medium text-gray-700 mt-2">Reason: {apt.reason}</p>
                 </div>
@@ -90,7 +95,7 @@ export default function PatientDashboard() {
                   </div>
                   <div className="flex justify-between md:justify-end items-center w-full gap-2">
                     {getStatusBadge(apt.status)}
-                    {(apt.status === 'PENDING' || apt.status === 'ACCEPTED') && (
+                    {(apt.status === 'PENDING' || apt.status === 'ASSIGNED' || apt.status === 'ACCEPTED') && (
                       <button onClick={() => handleCancel(apt._id)} disabled={cancellingId === apt._id} className="text-[10px] md:text-xs font-semibold text-red-600 hover:underline">
                         {cancellingId === apt._id ? 'Cancelling…' : 'Cancel'}
                       </button>
