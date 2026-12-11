@@ -37,8 +37,8 @@ export default function LoginPage() {
         case 'HEALTH_WORKER':
           navigate('/doctor/dashboard');
           break;
-        case 'FACILITY_ADMIN':
-          navigate('/facility/dashboard');
+        case 'FACILITY_ADMIN':  // <-- ADD THIS
+          navigate('/facility');
           break;
         case 'ADMIN':
           navigate('/admin');
@@ -116,7 +116,6 @@ export default function LoginPage() {
             </button>
           </form>
 
-          {/* Patient Sign Up Link */}
           <p className="mt-8 text-center text-sm text-gray-600">
             New patient? <Link to="/patient/signup" className="font-bold text-mamacare-dark hover:underline">Create an account here</Link>
           </p>
