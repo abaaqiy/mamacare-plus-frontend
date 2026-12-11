@@ -1,4 +1,3 @@
-import type { ComponentType, ReactNode } from 'react';
 import { Routes, Route, Navigate } from 'react-router-dom';
 import { Toaster } from 'sonner';
 
@@ -31,11 +30,6 @@ import AdminDashboard from './pages/AdminDashboard';
 import AdminAppointments from './pages/AdminAppointments';
 import FacilityDashboard from './pages/FacilityDashboard';
 
-const ProtectedRouteWithChildren = ProtectedRoute as ComponentType<{
-  allowedRoles: string[];
-  children: ReactNode;
-}>;
-
 function App() {
   return (
     <>
@@ -50,14 +44,15 @@ function App() {
         <Route 
           path="/patient" 
           element={
-            <ProtectedRouteWithChildren allowedRoles={['MOTHER']}>
+            <ProtectedRoute allowedRoles={['MOTHER']}>
               <PatientLayout />
-            </ProtectedRouteWithChildren>
+            </ProtectedRoute>
           }
         >
           <Route index element={<Navigate to="/patient/dashboard" replace />} />
           <Route path="dashboard" element={<PatientDashboard />} />
           <Route path="book" element={<BookAppointment />} />
+          <Route path="find-doctor" element={<Navigate to="/patient/book" replace />} />
           <Route path="messages" element={<PatientMessages />} />
           <Route path="profile" element={<PatientProfile />} />
           <Route path="records" element={<HealthRecords />} />
@@ -67,9 +62,9 @@ function App() {
         <Route 
           path="/doctor" 
           element={
-            <ProtectedRouteWithChildren allowedRoles={['HEALTH_WORKER']}>
+            <ProtectedRoute allowedRoles={['HEALTH_WORKER']}>
               <DashboardLayout />
-            </ProtectedRouteWithChildren>
+            </ProtectedRoute>
           }
         >
           <Route index element={<Navigate to="/doctor/dashboard" replace />} />
@@ -85,9 +80,9 @@ function App() {
         <Route 
           path="/facility" 
           element={
-            <ProtectedRouteWithChildren allowedRoles={['FACILITY_ADMIN']}>
+            <ProtectedRoute allowedRoles={['FACILITY_ADMIN']}>
               <DashboardLayout />
-            </ProtectedRouteWithChildren>
+            </ProtectedRoute>
           }
         >
           <Route index element={<FacilityDashboard />} />
@@ -99,9 +94,9 @@ function App() {
         <Route 
           path="/admin" 
           element={
-            <ProtectedRouteWithChildren allowedRoles={['ADMIN']}>
+            <ProtectedRoute allowedRoles={['ADMIN']}>
               <DashboardLayout />
-            </ProtectedRouteWithChildren>
+            </ProtectedRoute>
           }
         >
           <Route index element={<AdminDashboard />} />
