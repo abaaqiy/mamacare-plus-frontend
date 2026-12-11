@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Calendar, Clock, Loader2, ArrowRight, UserCheck } from 'lucide-react';
+import { Calendar, Clock, Loader2, ArrowRight, UserCheck, Stethoscope } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
 import axiosClient from '../../api/axiosClient';
@@ -22,6 +22,7 @@ export default function PatientDashboard() {
         setFollowUps(fuRes.data.followUps || []);
       } catch (error) {
         console.error('Failed to fetch dashboard data', error);
+        toast.error("Could not load dashboard data.");
       } finally {
         setIsLoading(false);
       }
@@ -45,16 +46,30 @@ export default function PatientDashboard() {
 
   const getStatusBadge = (status: string) => {
     switch (status) {
-      case 'PENDING': return <span className="bg-orange-100 text-orange-700 px-2 py-1 rounded-md text-[10px] md:text-xs font-bold whitespace-nowrap">Pending Facility Review</span>;
-      case 'ASSIGNED': return <span className="bg-purple-100 text-purple-700 px-2 py-1 rounded-md text-[10px] md:text-xs font-bold whitespace-nowrap flex items-center gap-1"><UserCheck size={12} /> Doctor Assigned</span>;
-      case 'ACCEPTED': return <span className="bg-green-100 text-green-700 px-2 py-1 rounded-md text-[10px] md:text-xs font-bold whitespace-nowrap">Confirmed</span>;
-      case 'REJECTED': return <span className="bg-red-100 text-red-700 px-2 py-1 rounded-md text-[10px] md:text-xs font-bold whitespace-nowrap">Rejected</span>;
-      case 'CANCELLED': return <span className="bg-gray-100 text-gray-700 px-2 py-1 rounded-md text-[10px] md:text-xs font-bold whitespace-nowrap">Cancelled</span>;
-      default: return <span className="bg-gray-100 text-gray-700 px-2 py-1 rounded-md text-[10px] md:text-xs font-bold">{status}</span>;
+      case 'PENDING': 
+        return <span className="bg-orange-100 text-orange-700 px-2.5 py-1 rounded-md text-[10px] md:text-xs font-bold whitespace-nowrap">Pending Review</span>;
+      case 'ASSIGNED': 
+        return <span className="bg-purple-100 text-purple-700 px-2.5 py-1 rounded-md text-[10px] md:text-xs font-bold whitespace-nowrap flex items-center gap-1"><UserCheck size={12} /> Doctor Assigned</span>;
+      case 'ACCEPTED': 
+        return <span className="bg-green-100 text-green-700 px-2.5 py-1 rounded-md text-[10px] md:text-xs font-bold whitespace-nowrap">Confirmed</span>;
+      case 'REJECTED': 
+        return <span className="bg-red-100 text-red-700 px-2.5 py-1 rounded-md text-[10px] md:text-xs font-bold whitespace-nowrap">Rejected</span>;
+      case 'CANCELLED': 
+        return <span className="bg-gray-100 text-gray-700 px-2.5 py-1 rounded-md text-[10px] md:text-xs font-bold whitespace-nowrap">Cancelled</span>;
+      default: 
+        return <span className="bg-gray-100 text-gray-700 px-2.5 py-1 rounded-md text-[10px] md:text-xs font-bold">{status}</span>;
     }
   };
 
   const pendingFollowUps = followUps.filter((f) => f.status === 'PENDING');
+
+  // Safe rendering helper
+  const getDoctorName = (apt: any) => {
+    if (apt.healthcareWorker && apt.healthcareWorker.user && apt.healthcareWorker.user.fullName) {
+      return `Dr. ${apt.healthcareWorker.user.fullName}`;
+    }
+    return 'Awaiting Doctor Assignment';
+  };
 
   return (
     <div className="max-w-[1200px] mx-auto space-y-6">
@@ -79,20 +94,24 @@ export default function PatientDashboard() {
           <div className="space-y-4">
             {appointments.map((apt) => (
               <div key={apt._id} className="border border-gray-100 rounded-xl p-4 flex flex-col md:flex-row justify-between items-start md:items-center gap-4 hover:shadow-md transition-shadow">
+                
+                {/* Doctor & Facility Info */}
                 <div className="w-full md:w-auto">
-                  <h3 className="font-bold text-sm md:text-base text-gray-900">
-                    {apt.healthcareWorker?.user?.fullName 
-                      ? `Dr. ${apt.healthcareWorker.user.fullName}` 
-                      : 'Awaiting Doctor Assignment'}
+                  <h3 className={`font-bold text-sm md:text-base flex items-center gap-2 ${apt.healthcareWorker ? 'text-gray-900' : 'text-gray-500'}`}>
+                    {!apt.healthcareWorker && <Stethoscope size={16} />}
+                    {getDoctorName(apt)}
                   </h3>
                   <p className="text-xs md:text-sm text-gray-500">{apt.facility?.name || 'MamaCare Clinic'}</p>
                   <p className="text-xs md:text-sm font-medium text-gray-700 mt-2">Reason: {apt.reason}</p>
                 </div>
+
+                {/* Time & Status */}
                 <div className="flex flex-col md:items-end gap-2 w-full md:w-auto border-t md:border-t-0 pt-3 md:pt-0 mt-2 md:mt-0">
                   <div className="flex items-center gap-4 text-xs md:text-sm text-gray-600 bg-gray-50 px-3 py-1.5 rounded-lg w-full md:w-auto justify-center md:justify-start">
                     <span className="flex items-center gap-1"><Calendar size={14} /> {new Date(apt.scheduledAt).toLocaleDateString()}</span>
                     <span className="flex items-center gap-1"><Clock size={14} /> {new Date(apt.scheduledAt).toLocaleTimeString([], { timeStyle: 'short' })}</span>
                   </div>
+                  
                   <div className="flex justify-between md:justify-end items-center w-full gap-2">
                     {getStatusBadge(apt.status)}
                     {(apt.status === 'PENDING' || apt.status === 'ASSIGNED' || apt.status === 'ACCEPTED') && (
@@ -102,6 +121,7 @@ export default function PatientDashboard() {
                     )}
                   </div>
                 </div>
+
               </div>
             ))}
           </div>
@@ -115,7 +135,9 @@ export default function PatientDashboard() {
             {pendingFollowUps.map((f) => (
               <div key={f._id} className="bg-white border border-amber-100 rounded-xl p-4 flex flex-col md:flex-row justify-between gap-2">
                 <div>
-                  <p className="font-semibold text-sm md:text-base text-gray-800">Dr. {f.healthcareWorker?.user?.fullName || 'Doctor'}</p>
+                  <p className="font-semibold text-sm md:text-base text-gray-800">
+                    Dr. {f.healthcareWorker?.user?.fullName || 'Doctor'}
+                  </p>
                   <p className="text-xs md:text-sm text-gray-600 mt-1">{f.reason}</p>
                   {f.notes && <p className="text-xs text-gray-500 mt-1 italic">{f.notes}</p>}
                 </div>
