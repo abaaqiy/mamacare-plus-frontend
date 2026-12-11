@@ -20,6 +20,7 @@ export default function DashboardLayout() {
   const [notifications, setNotifications] = useState<any[]>([]);
   const dropdownRef = useRef<HTMLDivElement>(null);
 
+  // --- SEARCH LOGIC ---
   const searchParams = new URLSearchParams(location.search);
   const currentSearch = searchParams.get('search') || '';
 
@@ -63,6 +64,7 @@ export default function DashboardLayout() {
     navigate({ pathname: location.pathname, search: params.toString() }, { replace: true });
   };
 
+  // --- DYNAMIC NAVIGATION MENU ---
   const navItems = isAdmin
     ? [
         { name: 'Overview', path: '/admin', icon: <LayoutDashboard size={18} /> },
@@ -86,14 +88,15 @@ export default function DashboardLayout() {
         { name: 'Follow-up', path: '/doctor/follow-up', icon: <CheckCircle size={18} /> },
       ];
 
+  // --- NOTIFICATIONS (Only for Doctors) ---
   useEffect(() => {
     if (isAdmin || isFacilityAdmin) return;
     const fetchNotifications = async () => {
       try {
         const data = await getWorkerAppointments();
         const apts = data.appointments || [];
-        const notifs = apts.filter((apt: any) => apt.status === 'PENDING').map((apt: any) => ({
-          id: apt._id, message: `${apt.mother?.fullName || 'A patient'} requested an appointment.`,
+        const notifs = apts.filter((apt: any) => apt.status === 'ASSIGNED').map((apt: any) => ({
+          id: apt._id, message: `${apt.mother?.fullName || 'A patient'} has been assigned to you.`,
         }));
         setNotifications(notifs);
       } catch (error) { console.error(error); }
