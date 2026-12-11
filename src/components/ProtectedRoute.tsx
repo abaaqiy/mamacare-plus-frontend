@@ -1,27 +1,18 @@
-import { Navigate, Outlet } from 'react-router-dom';
+import { Navigate } from 'react-router-dom';
 
-interface ProtectedRouteProps {
-  allowedRoles?: string[];
-}
-
-export default function ProtectedRoute({ allowedRoles }: ProtectedRouteProps) {
+export default function ProtectedRoute({ children, allowedRoles }: { children: React.ReactNode, allowedRoles: string[] }) {
   const token = localStorage.getItem('mamacare_token');
   const userString = localStorage.getItem('mamacare_user');
   
-  if (!token) {
-    return <Navigate to="/login" replace />;
+  if (!token || !userString) {
+    return <Navigate to="/" replace />;
   }
 
-  let userRole = '';
-  try {
-    if (userString) userRole = JSON.parse(userString).role;
-  } catch (e) {}
-
-  // If roles are specified and the user's role isn't in the list, redirect them
-  if (allowedRoles && !allowedRoles.includes(userRole)) {
-    // If admin tries to access provider routes, send to /admin. If provider tries admin routes, send to /overview.
-    return <Navigate to={userRole === 'ADMIN' ? '/admin' : '/overview'} replace />;
+  const user = JSON.parse(userString);
+  
+  if (!allowedRoles.includes(user.role)) {
+    return <Navigate to="/" replace />;
   }
 
-  return <Outlet />;
+  return <>{children}</>;
 }
