@@ -1,65 +1,56 @@
-import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
-import { Toaster } from 'sonner'; // <-- IMPORT
+import { Routes, Route, Navigate } from 'react-router-dom';
+import { Toaster } from 'sonner';
 
 // Layouts
-import DashboardLayout from './layouts/DashboardLayout';
 import PatientLayout from './layouts/PatientLayout';
+import DashboardLayout from './layouts/DashboardLayout';
 import ProtectedRoute from './components/ProtectedRoute';
 
 // Public Pages
-import RoleSelectionPage from './pages/RoleSelectionPage';
 import LoginPage from './pages/LoginPage';
 import SignUpPage from './pages/SignUpPage';
 
-// Admin Pages
-import AdminDashboard from './pages/AdminDashboard';
-import AdminAppointments from './pages/AdminAppointments';
+// Patient Pages
+import BookAppointment from './pages/BookAppointment'; 
 
 // Doctor Pages
 import OverviewPage from './pages/OverviewPage';
 import AppointmentsPage from './pages/AppointmentsPage';
+import AvailabilityPage from './pages/AvailabilityPage';
 import MessagesPage from './pages/MessagesPage';
 import AttendancePage from './pages/AttendancePage';
 import FollowUpPage from './pages/FollowUpPage';
-import AvailabilityPage from './pages/AvailabilityPage';
 
-// Patient Pages
+// Admin Pages
+import AdminDashboard from './pages/AdminDashboard';
+import AdminAppointments from './pages/AdminAppointments';
+import FacilityDashboard from './pages/FacilityDashboard';
 import PatientDashboard from './pages/patient/PatientDashboard';
-import FindDoctor from './pages/patient/FindDoctor';
 import PatientMessages from './pages/patient/PatientMessages';
-
-import PatientProfile from './pages/patient/PatientProfile';
-
-import HealthRecords from './pages/patient/HealthRecords';
 
 function App() {
   return (
-    <Router>
-      {/* ADD TOASTER HERE */}
-      <Toaster position="top-right" richColors closeButton />
-      
+    <>
+      <Toaster position="top-center" richColors />
       <Routes>
-        {/* PUBLIC ROUTES */}
-        <Route path="/" element={<RoleSelectionPage />} />
-        <Route path="/patient/login" element={<LoginPage />} />
+        {/* Public Routes */}
+        <Route path="/" element={<LoginPage />} />
         <Route path="/patient/signup" element={<SignUpPage />} />
-        <Route path="/doctor/login" element={<LoginPage />} />
-        <Route path="/doctor/signup" element={<SignUpPage />} />
-        <Route path="/admin/login" element={<LoginPage />} />
+        <Route path="/doctor/signup" element={<SignUpPage />} /> {/* Will be blocked inside the component */}
 
-        {/* PATIENT ROUTES */}
+        {/* Patient Routes */}
         <Route element={<ProtectedRoute allowedRoles={['MOTHER']} />}>
           <Route path="/patient" element={<PatientLayout />}>
             <Route index element={<Navigate to="/patient/dashboard" replace />} />
             <Route path="dashboard" element={<PatientDashboard />} />
-            <Route path="find-doctor" element={<FindDoctor />} />
+            <Route path="book" element={<BookAppointment />} />
             <Route path="messages" element={<PatientMessages />} />
-            <Route path="profile" element={<PatientProfile />} />
-            <Route path="records" element={<HealthRecords />} />
+            <Route path="profile" element={<MessagesPage />} />
+            <Route path="records" element={<Navigate to="/patient/dashboard" replace />} />
           </Route>
         </Route>
 
-        {/* DOCTOR ROUTES */}
+        {/* Doctor Routes */}
         <Route element={<ProtectedRoute allowedRoles={['HEALTH_WORKER']} />}>
           <Route path="/doctor" element={<DashboardLayout />}>
             <Route index element={<Navigate to="/doctor/dashboard" replace />} />
@@ -72,7 +63,16 @@ function App() {
           </Route>
         </Route>
 
-        {/* ADMIN ROUTES */}
+        {/* Facility Admin Routes */}
+        <Route element={<ProtectedRoute allowedRoles={['FACILITY_ADMIN']} />}>
+          <Route path="/facility" element={<DashboardLayout />}>
+            <Route index element={<FacilityDashboard />} />
+            <Route path="staff" element={<FacilityDashboard />} />
+            <Route path="appointments" element={<FacilityDashboard />} />
+          </Route>
+        </Route>
+
+        {/* Platform Admin Routes */}
         <Route element={<ProtectedRoute allowedRoles={['ADMIN']} />}>
           <Route path="/admin" element={<DashboardLayout />}>
             <Route index element={<AdminDashboard />} />
@@ -83,9 +83,10 @@ function App() {
           </Route>
         </Route>
 
+        {/* Fallback */}
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
-    </Router>
+    </>
   );
 }
 
