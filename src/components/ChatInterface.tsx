@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
-import { Send, Loader2, ArrowLeft, Reply, X } from 'lucide-react';
+import { Send, Loader2, ArrowLeft, Reply, X, MessageCircle } from 'lucide-react';
+import { toast } from 'sonner';
 import { getMyConversations, getConversationMessages, sendMessage } from '../api/messaging';
 import { connectSocket, getSocket } from '../api/socket';
 
@@ -122,7 +123,7 @@ export default function ChatInterface() {
     const handlePresenceList = (ids: string[]) => {
       setOnlineUsers(new Set(ids.map(String)));
     };
-    
+
     const handlePresenceUpdate = ({ userId, isOnline }: { userId: string; isOnline: boolean }) => {
       setOnlineUsers((prev) => {
         const next = new Set(prev);
@@ -131,7 +132,7 @@ export default function ChatInterface() {
         return next;
       });
     };
-    
+
     const handleTypingUpdate = ({
       conversationId,
       userId,
@@ -180,7 +181,9 @@ export default function ChatInterface() {
       try {
         const data = await getConversationMessages(conversationId);
         setMessages(data.messages || []);
-      } catch { /* silent */ }
+      } catch {
+        /* silent */
+      }
     }, 10000);
 
     return () => {
@@ -247,12 +250,33 @@ export default function ChatInterface() {
     }
   };
 
+  // ---- WhatsApp handler ----
+  const handleWhatsApp = () => {
+    const phone = activeConversation?.healthcareWorker?.user?.phone;
+    if (!phone) {
+      toast.error('This doctor has no phone number on file.');
+      return;
+    }
+
+    const cleanPhone = String(phone).replace(/[^\d+]/g, '');
+    const doctorName = activeConversation?.healthcareWorker?.user?.fullName || 'Doctor';
+    const message = encodeURIComponent(
+      `Hello Dr. ${doctorName}, this is a message from MamaCare+.`
+    );
+
+    window.open(`https://wa.me/${cleanPhone}?text=${message}`, '_blank', 'noopener,noreferrer');
+  };
+
+  // Show WhatsApp button only for patients, when doctor has a phone
+  const showWhatsApp =
+    isPatient &&
+    activeConversation?.healthcareWorker?.user?.phone;
+
   const showSidebarClass = activeConversation ? 'hidden md:flex' : 'flex';
   const showChatClass = activeConversation ? 'flex' : 'hidden md:flex';
 
   return (
     <div className="h-[calc(100vh-8rem)] md:h-[calc(100vh-10rem)] flex bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden relative">
-      
       {/* Sidebar */}
       <div className={`${showSidebarClass} w-full md:w-1/3 border-r border-gray-100 flex-col bg-white`}>
         <div className="p-4 border-b border-gray-100">
@@ -286,9 +310,7 @@ export default function ChatInterface() {
                       <span className="font-semibold text-gray-800 text-sm truncate">
                         {getChatPartnerName(chat)}
                       </span>
-                      {online && (
-                        <span className="w-2 h-2 bg-green-500 rounded-full shrink-0" />
-                      )}
+                      {online && <span className="w-2 h-2 bg-green-500 rounded-full shrink-0" />}
                     </div>
                     <span className="text-[10px] text-gray-400 whitespace-nowrap">
                       {chat.lastMessageAt
@@ -308,8 +330,15 @@ export default function ChatInterface() {
 
       {/* Chat area */}
       <div className={`${showChatClass} w-full md:w-2/3 flex-col bg-[#efeae2] relative`}>
-        {/* Subtle chat background pattern */}
-        <div className="absolute inset-0 opacity-[0.03] pointer-events-none" style={{ backgroundImage: 'url("https://user-images.githubusercontent.com/15075759/28719144-86dc0f70-73b1-11e7-911d-60d70fcded21.png")', backgroundSize: '300px' }}></div>
+        {/* Subtle chat background */}
+        <div
+          className="absolute inset-0 opacity-[0.03] pointer-events-none"
+          style={{
+            backgroundImage:
+              'url("https://user-images.githubusercontent.com/15075759/28719144-86dc0f70-73b1-11e7-911d-60d70fcded21.png")',
+            backgroundSize: '300px',
+          }}
+        ></div>
 
         {activeConversation ? (
           <>
@@ -343,6 +372,18 @@ export default function ChatInterface() {
                   )}
                 </p>
               </div>
+
+              {/* WHATSAPP BUTTON */}
+              {showWhatsApp && (
+                <button
+                  onClick={handleWhatsApp}
+                  className="bg-[#25D366] hover:bg-[#1ebe5a] text-white px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 shadow-sm transition-colors shrink-0"
+                  title="Open WhatsApp chat with your doctor"
+                >
+                  <MessageCircle size={14} />
+                  <span className="hidden sm:inline">WhatsApp</span>
+                </button>
+              )}
             </div>
 
             {/* Messages List */}
@@ -364,8 +405,6 @@ export default function ChatInterface() {
                       className={`group flex flex-col ${isMe ? 'items-end' : 'items-start'}`}
                     >
                       <div className={`relative max-w-[85%] md:max-w-[75%] ${isMe ? 'ml-auto' : ''}`}>
-                        
-                        {/* Reply Quote Nested Card */}
                         {msg.replyTo && (
                           <div
                             className={`relative mb-1 mx-1 text-xs rounded-lg overflow-hidden border-l-4 shadow-sm ${
@@ -383,7 +422,6 @@ export default function ChatInterface() {
                           </div>
                         )}
 
-                        {/* Main Bubble */}
                         <div
                           className={`p-2 px-3 shadow-sm relative ${
                             isMe
@@ -392,8 +430,6 @@ export default function ChatInterface() {
                           }`}
                         >
                           <p className="text-[15px] leading-snug break-words pb-3">{msg.body}</p>
-                          
-                          {/* Timestamp positioned bottom-right */}
                           <span
                             className={`absolute bottom-1 right-2 text-[10px] ${
                               isMe ? 'text-[#a3e2cf]' : 'text-gray-400'
@@ -406,7 +442,6 @@ export default function ChatInterface() {
                           </span>
                         </div>
 
-                        {/* Reply Hover Action */}
                         <button
                           type="button"
                           onClick={() => {
@@ -426,7 +461,6 @@ export default function ChatInterface() {
                 })
               )}
 
-              {/* Typing Bubble */}
               {partnerIsTyping && (
                 <div className="flex gap-1 items-center bg-white rounded-2xl rounded-tl-sm px-4 py-3 shadow-sm border border-gray-100 w-fit">
                   <span className="w-1.5 h-1.5 bg-gray-400 rounded-full animate-bounce" style={{ animationDelay: '0ms' }} />
