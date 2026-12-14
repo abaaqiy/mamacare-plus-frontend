@@ -6,8 +6,21 @@ import axiosClient from '../api/axiosClient';
 
 type Tab = 'overview' | 'staff' | 'appointments';
 
+const SPECIALTY_OPTIONS = [
+  'Obstetrics & Gynecology',
+  'Pediatrics',
+  'Internal Medicine',
+  'Family Medicine',
+  'General Surgery',
+  'Midwifery',
+  'Neonatology',
+  'Maternal-Fetal Medicine',
+  'Other',
+];
+
 export default function FacilityDashboard() {
   const location = useLocation();
+
   let initialTab: Tab = 'overview';
   if (location.pathname.includes('staff')) initialTab = 'staff';
   if (location.pathname.includes('appointments')) initialTab = 'appointments';
@@ -16,9 +29,17 @@ export default function FacilityDashboard() {
   const [workers, setWorkers] = useState<any[]>([]);
   const [appointments, setAppointments] = useState<any[]>([]);
   const [, setIsLoading] = useState(true);
+
   const [isWorkerModalOpen, setIsWorkerModalOpen] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [workerForm, setWorkerForm] = useState({ fullName: '', email: '', phone: '', password: '', professionalRole: 'DOCTOR' });
+  const [workerForm, setWorkerForm] = useState({
+    fullName: '',
+    email: '',
+    phone: '',
+    password: '',
+    professionalRole: 'DOCTOR',
+    specialty: 'Obstetrics & Gynecology',
+  });
 
   useEffect(() => {
     if (location.pathname.includes('staff')) setActiveTab('staff');
@@ -26,92 +47,218 @@ export default function FacilityDashboard() {
     else setActiveTab('overview');
   }, [location.pathname]);
 
-  useEffect(() => { fetchFacilityData(); }, []);
+  useEffect(() => {
+    fetchFacilityData();
+  }, []);
 
   const fetchFacilityData = async () => {
     setIsLoading(true);
     try {
       const [workersRes, aptsRes] = await Promise.allSettled([
         axiosClient.get('/facilities/my-workers'),
-        axiosClient.get('/facilities/my-appointments')
+        axiosClient.get('/facilities/my-appointments'),
       ]);
       if (workersRes.status === 'fulfilled') setWorkers(workersRes.value.data.workers || []);
       if (aptsRes.status === 'fulfilled') setAppointments(aptsRes.value.data.appointments || []);
-    } catch (error) { console.error(error); } finally { setIsLoading(false); }
+    } catch (error) {
+      console.error(error);
+    } finally {
+      setIsLoading(false);
+    }
   };
 
+  // --- STAFF MANAGEMENT ---
   const handleAddWorker = async (e: React.FormEvent) => {
-    e.preventDefault(); setIsSubmitting(true);
+    e.preventDefault();
+    setIsSubmitting(true);
     try {
-      await axiosClient.post('/facilities/workers', workerForm);
+      // Send specialty only when role is DOCTOR
+      const payload: any = {
+        fullName: workerForm.fullName,
+        email: workerForm.email,
+        phone: workerForm.phone,
+        password: workerForm.password,
+        professionalRole: workerForm.professionalRole,
+      };
+      if (workerForm.professionalRole === 'DOCTOR' && workerForm.specialty) {
+        payload.specialty = workerForm.specialty;
+      }
+
+      await axiosClient.post('/facilities/workers', payload);
       toast.success('Worker onboarded! Pending validation.');
       setIsWorkerModalOpen(false);
-      setWorkerForm({ fullName: '', email: '', phone: '', password: '', professionalRole: 'DOCTOR' });
+      setWorkerForm({
+        fullName: '',
+        email: '',
+        phone: '',
+        password: '',
+        professionalRole: 'DOCTOR',
+        specialty: 'Obstetrics & Gynecology',
+      });
       fetchFacilityData();
-    } catch (error: any) { toast.error(error.response?.data?.message || 'Failed'); } finally { setIsSubmitting(false); }
+    } catch (error: any) {
+      toast.error(error.response?.data?.message || 'Failed to onboard worker');
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   const handleValidateWorker = async (id: string) => {
     try {
       await axiosClient.patch(`/facilities/workers/${id}/validate`);
-      toast.success('Worker validated and activated!'); fetchFacilityData();
-    } catch (error: any) { toast.error(error.response?.data?.message || 'Failed'); }
+      toast.success('Worker validated and activated!');
+      fetchFacilityData();
+    } catch (error: any) {
+      toast.error(error.response?.data?.message || 'Failed to validate');
+    }
   };
 
   const handleRemoveWorker = async (id: string) => {
-    toast("Deactivate this worker?", {
-      action: { label: "Deactivate", onClick: async () => {
-        try { await axiosClient.patch(`/facilities/workers/${id}/deactivate`); toast.success('Worker deactivated'); fetchFacilityData(); } 
-        catch (error) { toast.error('Failed to deactivate'); }
-      }}
+    toast('Deactivate this worker?', {
+      action: {
+        label: 'Deactivate',
+        onClick: async () => {
+          try {
+            await axiosClient.patch(`/facilities/workers/${id}/deactivate`);
+            toast.success('Worker deactivated');
+            fetchFacilityData();
+          } catch {
+            toast.error('Failed to deactivate');
+          }
+        },
+      },
     });
   };
 
+  // --- APPOINTMENTS ---
   const handleAssignDoctor = async (appointmentId: string, doctorId: string) => {
     if (!doctorId) return;
     try {
       await axiosClient.patch('/facilities/appointments/assign', { appointmentId, doctorId });
-      toast.success('Doctor assigned successfully'); fetchFacilityData();
-    } catch (error) { toast.error('Failed to assign doctor'); }
+      toast.success('Doctor assigned successfully');
+      fetchFacilityData();
+    } catch {
+      toast.error('Failed to assign doctor');
+    }
   };
 
   const getStatusBadge = (status: string) => {
-    const styles: Record<string, string> = { PENDING: 'bg-orange-100 text-orange-700', ASSIGNED: 'bg-purple-100 text-purple-700', ACCEPTED: 'bg-green-100 text-green-700', ATTENDED: 'bg-blue-100 text-blue-700', MISSED: 'bg-gray-100 text-gray-700', CANCELLED: 'bg-gray-100 text-gray-700' };
-    return <span className={`px-2.5 py-1 rounded-full text-xs font-bold ${styles[status] || 'bg-gray-100'}`}>{status}</span>;
+    const styles: Record<string, string> = {
+      PENDING: 'bg-orange-100 text-orange-700',
+      ASSIGNED: 'bg-purple-100 text-purple-700',
+      ACCEPTED: 'bg-green-100 text-green-700',
+      ATTENDED: 'bg-blue-100 text-blue-700',
+      MISSED: 'bg-gray-100 text-gray-700',
+      CANCELLED: 'bg-gray-100 text-gray-700',
+    };
+    return (
+      <span className={`px-2.5 py-1 rounded-full text-xs font-bold ${styles[status] || 'bg-gray-100'}`}>
+        {status}
+      </span>
+    );
+  };
+
+  // Format doctor label for dropdown — includes specialty if present
+  const formatDoctorOption = (w: any) => {
+    const name = w.user?.fullName || 'Unknown';
+    const role = w.professionalRole;
+    const spec = w.specialty ? ` — ${w.specialty}` : '';
+    return `${role === 'DOCTOR' ? 'Dr. ' : ''}${name}${spec}`;
   };
 
   return (
     <div className="max-w-[1500px] mx-auto space-y-6">
-      <div><h1 className="text-xl md:text-2xl font-bold text-gray-800">Facility Admin Portal</h1></div>
+      <div>
+        <h1 className="text-xl md:text-2xl font-bold text-gray-800">Facility Admin Portal</h1>
+      </div>
 
       {activeTab === 'overview' && (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          <div className="bg-white p-6 rounded-2xl border border-gray-100 shadow-sm flex items-center gap-4"><div className="w-14 h-14 rounded-full bg-blue-50 flex items-center justify-center text-blue-500"><Users size={28} /></div><div><p className="text-sm font-medium text-gray-500">Total Staff</p><p className="text-3xl font-bold text-gray-900">{workers.length}</p></div></div>
-          <div className="bg-white p-6 rounded-2xl border border-gray-100 shadow-sm flex items-center gap-4"><div className="w-14 h-14 rounded-full bg-green-50 flex items-center justify-center text-green-500"><Calendar size={28} /></div><div><p className="text-sm font-medium text-gray-500">Total Appointments</p><p className="text-3xl font-bold text-gray-900">{appointments.length}</p></div></div>
+          <div className="bg-white p-6 rounded-2xl border border-gray-100 shadow-sm flex items-center gap-4">
+            <div className="w-14 h-14 rounded-full bg-blue-50 flex items-center justify-center text-blue-500">
+              <Users size={28} />
+            </div>
+            <div>
+              <p className="text-sm font-medium text-gray-500">Total Staff</p>
+              <p className="text-3xl font-bold text-gray-900">{workers.length}</p>
+            </div>
+          </div>
+          <div className="bg-white p-6 rounded-2xl border border-gray-100 shadow-sm flex items-center gap-4">
+            <div className="w-14 h-14 rounded-full bg-green-50 flex items-center justify-center text-green-500">
+              <Calendar size={28} />
+            </div>
+            <div>
+              <p className="text-sm font-medium text-gray-500">Total Appointments</p>
+              <p className="text-3xl font-bold text-gray-900">{appointments.length}</p>
+            </div>
+          </div>
         </div>
       )}
 
       {activeTab === 'staff' && (
         <div className="space-y-4">
-          <div className="flex justify-end"><button onClick={() => setIsWorkerModalOpen(true)} className="bg-mamacare-dark text-white px-4 py-2.5 rounded-lg font-medium flex items-center gap-2"><Plus size={18} /> Onboard New Worker</button></div>
+          <div className="flex justify-end">
+            <button
+              onClick={() => setIsWorkerModalOpen(true)}
+              className="bg-mamacare-dark text-white px-4 py-2.5 rounded-lg font-medium flex items-center gap-2"
+            >
+              <Plus size={18} /> Onboard New Worker
+            </button>
+          </div>
           <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[720px] text-left text-sm">
-                <thead className="bg-gray-50 text-gray-500 border-b border-gray-100"><tr><th className="px-6 py-4 font-medium">Name</th><th className="px-6 py-4 font-medium">Role</th><th className="px-6 py-4 font-medium">Status</th><th className="px-6 py-4 font-medium text-right">Actions</th></tr></thead>
+              <table className="w-full min-w-[860px] text-left text-sm">
+                <thead className="bg-gray-50 text-gray-500 border-b border-gray-100">
+                  <tr>
+                    <th className="px-6 py-4 font-medium">Name</th>
+                    <th className="px-6 py-4 font-medium">Role</th>
+                    <th className="px-6 py-4 font-medium">Specialty</th>
+                    <th className="px-6 py-4 font-medium">Status</th>
+                    <th className="px-6 py-4 font-medium text-right">Actions</th>
+                  </tr>
+                </thead>
                 <tbody className="divide-y divide-gray-50">
                   {workers.map((w: any) => (
                     <tr key={w._id} className="hover:bg-gray-50/50">
-                      <td className="px-6 py-4"><p className="font-semibold text-gray-800">{w.user?.fullName}</p><p className="text-xs text-gray-500">{w.user?.email}</p></td>
+                      <td className="px-6 py-4">
+                        <p className="font-semibold text-gray-800">{w.user?.fullName}</p>
+                        <p className="text-xs text-gray-500">{w.user?.email}</p>
+                      </td>
                       <td className="px-6 py-4 text-gray-600">{w.professionalRole}</td>
-                      <td className="px-6 py-4">{w.user?.isValidated ? <span className="inline-flex items-center gap-1 text-green-600 font-medium text-xs"><CheckCircle2 size={14} /> Validated</span> : <span className="text-orange-500 font-medium text-xs">Pending</span>}</td>
+                      <td className="px-6 py-4 text-gray-600">{w.specialty || '—'}</td>
+                      <td className="px-6 py-4">
+                        {w.user?.isValidated ? (
+                          <span className="inline-flex items-center gap-1 text-green-600 font-medium text-xs">
+                            <CheckCircle2 size={14} /> Validated
+                          </span>
+                        ) : (
+                          <span className="text-orange-500 font-medium text-xs">Pending</span>
+                        )}
+                      </td>
                       <td className="px-6 py-4 text-right flex justify-end gap-2">
-                        {!w.user?.isValidated && <button onClick={() => handleValidateWorker(w._id)} className="text-xs bg-green-50 text-green-700 px-3 py-1.5 rounded-lg font-bold hover:bg-green-100 flex items-center gap-1"><ShieldCheck size={14} /> Validate</button>}
-                        <button onClick={() => handleRemoveWorker(w._id)} className="text-red-400 hover:text-red-600 p-1 bg-red-50 hover:bg-red-100 rounded"><UserMinus size={18} /></button>
+                        {!w.user?.isValidated && (
+                          <button
+                            onClick={() => handleValidateWorker(w._id)}
+                            className="text-xs bg-green-50 text-green-700 px-3 py-1.5 rounded-lg font-bold hover:bg-green-100 flex items-center gap-1"
+                          >
+                            <ShieldCheck size={14} /> Validate
+                          </button>
+                        )}
+                        <button
+                          onClick={() => handleRemoveWorker(w._id)}
+                          className="text-red-400 hover:text-red-600 p-1 bg-red-50 hover:bg-red-100 rounded"
+                          title="Deactivate"
+                        >
+                          <UserMinus size={18} />
+                        </button>
                       </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
+              {workers.length === 0 && (
+                <div className="p-12 text-center text-gray-400 text-sm">No workers onboarded yet.</div>
+              )}
             </div>
           </div>
         </div>
@@ -121,17 +268,45 @@ export default function FacilityDashboard() {
         <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full min-w-[900px] text-left text-sm">
-              <thead className="bg-gray-50 text-gray-500 border-b border-gray-100"><tr><th className="px-6 py-4 font-medium">Patient</th><th className="px-6 py-4 font-medium">Date & Time</th><th className="px-6 py-4 font-medium">Assign Doctor</th><th className="px-6 py-4 font-medium">Status</th></tr></thead>
+              <thead className="bg-gray-50 text-gray-500 border-b border-gray-100">
+                <tr>
+                  <th className="px-6 py-4 font-medium">Patient</th>
+                  <th className="px-6 py-4 font-medium">Date & Time</th>
+                  <th className="px-6 py-4 font-medium">Assign Doctor</th>
+                  <th className="px-6 py-4 font-medium">Status</th>
+                </tr>
+              </thead>
               <tbody className="divide-y divide-gray-50">
                 {appointments.map((apt: any) => (
                   <tr key={apt._id} className="hover:bg-gray-50/50">
-                    <td className="px-6 py-4 font-medium text-gray-800">{apt.mother?.fullName || 'Unknown'}</td>
-                    <td className="px-6 py-4 text-gray-600">{new Date(apt.scheduledAt).toLocaleDateString()} at {new Date(apt.scheduledAt).toLocaleTimeString([], { timeStyle: 'short' })}</td>
+                    <td className="px-6 py-4 font-medium text-gray-800">
+                      {apt.mother?.fullName || 'Unknown'}
+                    </td>
+                    <td className="px-6 py-4 text-gray-600">
+                      {new Date(apt.scheduledAt).toLocaleDateString()} at{' '}
+                      {new Date(apt.scheduledAt).toLocaleTimeString([], { timeStyle: 'short' })}
+                    </td>
                     <td className="px-6 py-4">
-                      {apt.healthcareWorker ? <span className="font-medium text-gray-800">Dr. {apt.healthcareWorker.user?.fullName}</span> : (
-                        <select onChange={(e) => handleAssignDoctor(apt._id, e.target.value)} className="px-3 py-1.5 border rounded-lg text-sm bg-white" defaultValue="">
-                          <option value="" disabled>Assign a doctor...</option>
-                          {workers.filter(w => w.user?.isValidated).map((w: any) => <option key={w._id} value={w._id}>Dr. {w.user?.fullName}</option>)}
+                      {apt.healthcareWorker ? (
+                        <span className="font-medium text-gray-800">
+                          {formatDoctorOption(apt.healthcareWorker)}
+                        </span>
+                      ) : (
+                        <select
+                          onChange={(e) => handleAssignDoctor(apt._id, e.target.value)}
+                          className="px-3 py-1.5 border rounded-lg text-sm bg-white"
+                          defaultValue=""
+                        >
+                          <option value="" disabled>
+                            Assign a doctor...
+                          </option>
+                          {workers
+                            .filter((w) => w.user?.isValidated)
+                            .map((w: any) => (
+                              <option key={w._id} value={w._id}>
+                                {formatDoctorOption(w)}
+                              </option>
+                            ))}
                         </select>
                       )}
                     </td>
@@ -140,22 +315,118 @@ export default function FacilityDashboard() {
                 ))}
               </tbody>
             </table>
+            {appointments.length === 0 && (
+              <div className="p-12 text-center text-gray-400 text-sm">No appointments booked yet.</div>
+            )}
           </div>
         </div>
       )}
 
+      {/* ONBOARD WORKER MODAL */}
       {isWorkerModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-          <div className="absolute inset-0 bg-black/40 backdrop-blur-sm" onClick={() => setIsWorkerModalOpen(false)}></div>
-          <div className="relative bg-white rounded-2xl shadow-xl w-full max-w-md p-6">
-            <div className="flex justify-between items-center mb-4"><h2 className="text-lg font-bold">Onboard New Worker</h2><button onClick={() => setIsWorkerModalOpen(false)} className="text-gray-400 hover:text-red-500"><X size={20} /></button></div>
+          <div
+            className="absolute inset-0 bg-black/40 backdrop-blur-sm"
+            onClick={() => setIsWorkerModalOpen(false)}
+          ></div>
+          <div className="relative bg-white rounded-2xl shadow-xl w-full max-w-md p-6 max-h-[90vh] overflow-y-auto">
+            <div className="flex justify-between items-center mb-4">
+              <h2 className="text-lg font-bold">Onboard New Worker</h2>
+              <button
+                onClick={() => setIsWorkerModalOpen(false)}
+                className="text-gray-400 hover:text-red-500"
+              >
+                <X size={20} />
+              </button>
+            </div>
             <form onSubmit={handleAddWorker} className="space-y-4">
-              <input type="text" placeholder="Full Name" value={workerForm.fullName} onChange={e => setWorkerForm({...workerForm, fullName: e.target.value})} className="w-full px-4 py-2 border rounded-lg" required />
-              <input type="email" placeholder="Email Address" value={workerForm.email} onChange={e => setWorkerForm({...workerForm, email: e.target.value})} className="w-full px-4 py-2 border rounded-lg" required />
-              <input type="text" placeholder="Phone Number" value={workerForm.phone} onChange={e => setWorkerForm({...workerForm, phone: e.target.value})} className="w-full px-4 py-2 border rounded-lg" required />
-              <input type="password" placeholder="Temporary Password" value={workerForm.password} onChange={e => setWorkerForm({...workerForm, password: e.target.value})} className="w-full px-4 py-2 border rounded-lg" required />
-              <div><label className="block text-xs font-medium text-gray-600 mb-1">Professional Role</label><select value={workerForm.professionalRole} onChange={e => setWorkerForm({...workerForm, professionalRole: e.target.value})} className="w-full px-4 py-2 border rounded-lg bg-white"><option value="DOCTOR">Doctor</option><option value="NURSE">Nurse</option><option value="MIDWIFE">Midwife</option></select></div>
-              <button type="submit" disabled={isSubmitting} className="w-full bg-mamacare-dark text-white py-3 rounded-lg font-semibold mt-2 disabled:opacity-50">{isSubmitting ? 'Onboarding...' : 'Create Worker Account'}</button>
+              <input
+                type="text"
+                placeholder="Full Name"
+                value={workerForm.fullName}
+                onChange={(e) => setWorkerForm({ ...workerForm, fullName: e.target.value })}
+                className="w-full px-4 py-2 border rounded-lg"
+                required
+              />
+              <input
+                type="email"
+                placeholder="Email Address"
+                value={workerForm.email}
+                onChange={(e) => setWorkerForm({ ...workerForm, email: e.target.value })}
+                className="w-full px-4 py-2 border rounded-lg"
+                required
+              />
+              <input
+                type="text"
+                placeholder="Phone Number"
+                value={workerForm.phone}
+                onChange={(e) => setWorkerForm({ ...workerForm, phone: e.target.value })}
+                className="w-full px-4 py-2 border rounded-lg"
+                required
+              />
+              <input
+                type="password"
+                placeholder="Temporary Password"
+                value={workerForm.password}
+                onChange={(e) => setWorkerForm({ ...workerForm, password: e.target.value })}
+                className="w-full px-4 py-2 border rounded-lg"
+                required
+              />
+
+              <div>
+                <label className="block text-xs font-medium text-gray-600 mb-1">
+                  Professional Role
+                </label>
+                <select
+                  value={workerForm.professionalRole}
+                  onChange={(e) => {
+                    const newRole = e.target.value;
+                    setWorkerForm({
+                      ...workerForm,
+                      professionalRole: newRole,
+                      // Clear specialty if switching away from DOCTOR
+                      specialty: newRole === 'DOCTOR' ? workerForm.specialty : '',
+                    });
+                  }}
+                  className="w-full px-4 py-2 border rounded-lg bg-white"
+                >
+                  <option value="DOCTOR">Doctor</option>
+                  <option value="NURSE">Nurse</option>
+                  <option value="MIDWIFE">Midwife</option>
+                  <option value="OTHER">Other</option>
+                </select>
+              </div>
+
+              {/* Specialty — only shown for DOCTOR */}
+              {workerForm.professionalRole === 'DOCTOR' && (
+                <div>
+                  <label className="block text-xs font-medium text-gray-600 mb-1">
+                    Specialty
+                  </label>
+                  <select
+                    value={workerForm.specialty}
+                    onChange={(e) => setWorkerForm({ ...workerForm, specialty: e.target.value })}
+                    className="w-full px-4 py-2 border rounded-lg bg-white"
+                  >
+                    {SPECIALTY_OPTIONS.map((s) => (
+                      <option key={s} value={s}>
+                        {s}
+                      </option>
+                    ))}
+                  </select>
+                  <p className="text-xs text-gray-400 mt-1">
+                    Helps patients understand what this doctor focuses on.
+                  </p>
+                </div>
+              )}
+
+              <button
+                type="submit"
+                disabled={isSubmitting}
+                className="w-full bg-mamacare-dark text-white py-3 rounded-lg font-semibold mt-2 disabled:opacity-50"
+              >
+                {isSubmitting ? 'Onboarding...' : 'Create Worker Account'}
+              </button>
             </form>
           </div>
         </div>
