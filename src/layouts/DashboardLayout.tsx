@@ -8,10 +8,10 @@ import {
 import logo from '../assets/mamacare-logo.png';
 import { getWorkerAppointments } from '../api/appointments';
 import { disconnectSocket } from '../api/socket';
+import { useInactivityTimeout } from '../hooks/useInactivityTimeout';
 
 type StoredUser = { fullName?: string; role?: string; [key: string]: any };
 
-// Routes where the search bar actually filters something.
 const SEARCHABLE_ROUTES = [
   '/admin', '/admin/facilities', '/admin/workers', '/admin/patients', '/admin/appointments',
   '/facility', '/facility/staff', '/facility/appointments',
@@ -22,12 +22,14 @@ export default function DashboardLayout() {
   const location = useLocation();
   const navigate = useNavigate();
 
+  // Auto-logout after 5 minutes of inactivity
+  useInactivityTimeout(5 * 60 * 1000);
+
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
   const [notifications, setNotifications] = useState<any[]>([]);
   const dropdownRef = useRef<HTMLDivElement>(null);
 
-  // --- SEARCH LOGIC ---
   const searchParams = new URLSearchParams(location.search);
   const currentSearch = searchParams.get('search') || '';
 
@@ -70,16 +72,6 @@ export default function DashboardLayout() {
     else params.delete('search');
     navigate({ pathname: location.pathname, search: params.toString() }, { replace: true });
   };
-
-  // Clear search when navigating to a different route (prevents stale filters)
-  useEffect(() => {
-    // Only if pathname changed, not when only `search` changed
-    const params = new URLSearchParams(location.search);
-    if (params.has('search') && !SEARCHABLE_ROUTES.some((r) => location.pathname === r || location.pathname.startsWith(r + '/'))) {
-      params.delete('search');
-      navigate({ pathname: location.pathname, search: params.toString() }, { replace: true });
-    }
-  }, [location.pathname]);
 
   const showSearch =
     !isFacilityAdmin &&

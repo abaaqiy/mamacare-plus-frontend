@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import logo from '../assets/mamacare-logo.png';
 import { disconnectSocket } from '../api/socket';
+import { useInactivityTimeout } from '../hooks/useInactivityTimeout';
 
 type StoredUser = { fullName?: string; [key: string]: any };
 
@@ -19,6 +20,9 @@ export default function PatientLayout() {
   const location = useLocation();
   const navigate = useNavigate();
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+
+  // Auto-logout after 5 minutes of inactivity
+  useInactivityTimeout(5 * 60 * 1000);
 
   const [user, setUser] = useState<StoredUser>(() => {
     try {
@@ -48,8 +52,7 @@ export default function PatientLayout() {
 
   const navItems = [
     { name: 'Overview', path: '/patient/dashboard', icon: <LayoutDashboard size={18} /> },
-    // Updated path and name
-    { name: 'Book Appointment', path: '/patient/book', icon: <Search size={18} /> }, 
+    { name: 'Book Appointment', path: '/patient/book', icon: <Search size={18} /> },
     { name: 'Messages', path: '/patient/messages', icon: <MessageSquare size={18} /> },
     { name: 'Health Records', path: '/patient/records', icon: <FileText size={18} /> },
     { name: 'My Profile', path: '/patient/profile', icon: <User size={18} /> },
