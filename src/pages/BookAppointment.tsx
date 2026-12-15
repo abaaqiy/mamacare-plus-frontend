@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
-import { Building2, Loader2, ArrowLeft, CheckCircle2, MapPin } from 'lucide-react';
+import { Building2, Loader2, ArrowLeft, CheckCircle2, MapPin, Info } from 'lucide-react';
 import { toast } from 'sonner';
 import axiosClient from '../api/axiosClient';
 
@@ -9,6 +9,7 @@ export default function BookAppointment() {
   const [step, setStep] = useState<1 | 2>(1);
   const [facilities, setFacilities] = useState<any[]>([]);
   const [isLoadingFacilities, setIsLoadingFacilities] = useState(true);
+  const [fallbackState, setFallbackState] = useState<string | null>(null);
   const [selectedFacility, setSelectedFacility] = useState<any>(null);
   const [date, setDate] = useState('');
   const [time, setTime] = useState('');
@@ -16,7 +17,6 @@ export default function BookAppointment() {
   const [isBooking, setIsBooking] = useState(false);
   const standardSlots = ['09:00', '10:00', '11:00', '12:00', '14:00', '15:00', '16:00'];
 
-  // Read patient location from localStorage (set on login)
   const userString = localStorage.getItem('mamacare_user');
   const currentUser = userString ? JSON.parse(userString) : null;
   const patientState = currentUser?.state;
@@ -25,6 +25,7 @@ export default function BookAppointment() {
   useEffect(() => {
     const fetchFacilities = async () => {
       setIsLoadingFacilities(true);
+      setFallbackState(null);
       try {
         const params = new URLSearchParams();
         if (patientState) params.set('state', patientState);
@@ -32,7 +33,12 @@ export default function BookAppointment() {
         const qs = params.toString();
 
         const res = await axiosClient.get(`/facilities${qs ? `?${qs}` : ''}`);
-        setFacilities(res.data.facilities || res.data || []);
+        const data = res.data;
+
+        setFacilities(data.facilities || []);
+        if (data.fallback === 'state') {
+          setFallbackState(patientState || 'your state');
+        }
       } catch (error) {
         toast.error('Failed to load facilities');
       } finally {
@@ -90,14 +96,26 @@ export default function BookAppointment() {
             <h2 className="text-lg font-semibold text-gray-700 flex items-center gap-2">
               <Building2 size={20} /> Select a Facility
             </h2>
-            {(patientState || patientCity) && (
+            {(patientState || patientCity) && !fallbackState && (
               <span className="text-xs bg-blue-50 text-blue-700 px-3 py-1 rounded-full flex items-center gap-1">
                 <MapPin size={12} />
-                Showing facilities in {patientCity ? `${patientCity}, ` : ''}
+                Facilities in {patientCity ? `${patientCity}, ` : ''}
                 {patientState || 'your area'}
               </span>
             )}
           </div>
+
+          {/* Fallback notice */}
+          {fallbackState && (
+            <div className="flex items-start gap-2 bg-amber-50 border border-amber-200 text-amber-800 rounded-lg px-4 py-3 text-sm">
+              <Info size={16} className="mt-0.5 shrink-0" />
+              <div>
+                No facilities found in{' '}
+                <strong>{patientCity || 'your city'}</strong>.
+                Showing facilities across <strong>{fallbackState}</strong> instead.
+              </div>
+            </div>
+          )}
 
           {isLoadingFacilities ? (
             <div className="p-8 flex justify-center">
