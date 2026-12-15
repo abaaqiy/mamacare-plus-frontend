@@ -24,8 +24,8 @@ export default function BookAppointment() {
 
   useEffect(() => {
     const fetchFacilities = async () => {
+      setIsLoadingFacilities(true);
       try {
-        // Filter by patient's state + city
         const params = new URLSearchParams();
         if (patientState) params.set('state', patientState);
         if (patientCity) params.set('city', patientCity);
@@ -109,11 +109,17 @@ export default function BookAppointment() {
               <h3 className="font-semibold text-gray-700">No facilities found nearby</h3>
               <p className="text-sm text-gray-500 mt-1 mb-4">
                 We couldn't find any registered healthcare facilities in{' '}
-                <strong>{patientCity || 'your city'}, {patientState || 'your state'}</strong>.
+                <strong>
+                  {patientCity || 'your city'}, {patientState || 'your state'}
+                </strong>
+                .
               </p>
               <p className="text-xs text-gray-400">
                 You can update your location in{' '}
-                <Link to="/patient/profile" className="text-mamacare-dark font-semibold underline">
+                <Link
+                  to="/patient/profile"
+                  className="text-mamacare-dark font-semibold underline"
+                >
                   My Profile
                 </Link>{' '}
                 or contact support.
@@ -135,7 +141,10 @@ export default function BookAppointment() {
                       {f.address?.city}, {f.address?.state}
                     </p>
                   </div>
-                  <CheckCircle2 size={24} className="text-gray-200 group-hover:text-mamacare-dark transition-colors" />
+                  <CheckCircle2
+                    size={24}
+                    className="text-gray-200 group-hover:text-mamacare-dark transition-colors"
+                  />
                 </div>
               ))}
             </div>

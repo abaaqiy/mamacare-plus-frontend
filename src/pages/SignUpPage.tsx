@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { Eye, EyeOff, Loader2, ShieldAlert } from 'lucide-react';
 import { toast } from 'sonner';
@@ -28,11 +28,13 @@ export default function SignUpPage() {
     city: '',
   });
 
+  const [citySuggestions, setCitySuggestions] = useState<string[]>([]);
+  const [isFetchingCities, setIsFetchingCities] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [isLoading, setIsLoading] = useState(false);
 
-  // Block healthcare workers from self-registering (per B2B2C architecture)
+  // Block worker self-registration
   if (!isPatient) {
     return (
       <div className="min-h-screen bg-mamacare-bg flex items-center justify-center p-4">
@@ -52,6 +54,32 @@ export default function SignUpPage() {
       </div>
     );
   }
+
+  // Fetch city suggestions based on chosen state
+  useEffect(() => {
+    if (!formData.state) {
+      setCitySuggestions([]);
+      return;
+    }
+    const fetchCities = async () => {
+      setIsFetchingCities(true);
+      try {
+        const res = await axiosClient.get(
+          `/facilities?state=${encodeURIComponent(formData.state)}`
+        );
+        const facilities = res.data.facilities || [];
+        const cities = Array.from(
+          new Set(facilities.map((f: any) => f.address?.city).filter(Boolean))
+        ).sort();
+        setCitySuggestions(cities as string[]);
+      } catch {
+        setCitySuggestions([]);
+      } finally {
+        setIsFetchingCities(false);
+      }
+    };
+    fetchCities();
+  }, [formData.state]);
 
   const handleSignUp = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -92,6 +120,7 @@ export default function SignUpPage() {
   return (
     <div className="min-h-screen bg-mamacare-bg flex items-center justify-center p-4 sm:p-8">
       <div className="flex flex-col lg:flex-row bg-white rounded-3xl shadow-[0_20px_50px_rgba(0,0,0,0.1)] w-full max-w-[1000px] overflow-hidden">
+        {/* Left branding */}
         <div className="hidden lg:flex lg:w-[45%] bg-gradient-to-br from-mamacare-dark to-[#005548] p-12 flex-col items-center justify-center">
           <div className="bg-white/95 p-8 rounded-full shadow-2xl mb-8">
             <img src={logo} alt="MamaCare+" className="w-32 h-32 object-contain" />
@@ -99,13 +128,20 @@ export default function SignUpPage() {
           <h2 className="text-white text-3xl font-bold text-center">Join MamaCare+</h2>
         </div>
 
+        {/* Right form */}
         <div className="w-full lg:w-[55%] p-8 sm:p-12 lg:p-16 flex flex-col justify-center">
           <div className="mb-8">
             <h1 className="text-3xl font-bold text-gray-900 mb-2">Create Account</h1>
-            <p className="text-gray-500 text-sm">Register as a patient to book appointments near you.</p>
+            <p className="text-gray-500 text-sm">
+              Register as a patient to book appointments near you.
+            </p>
           </div>
 
-          {error && <div className="mb-4 p-3 bg-red-50 text-red-700 text-sm rounded-lg">{error}</div>}
+          {error && (
+            <div className="mb-4 p-3 bg-red-50 text-red-700 text-sm rounded-lg">
+              {error}
+            </div>
+          )}
 
           <form onSubmit={handleSignUp} className="space-y-4">
             <input
@@ -133,32 +169,46 @@ export default function SignUpPage() {
               required
             />
 
-            {/* Location — replaces the old facility dropdown */}
+            {/* Location — state dropdown + city with suggestions */}
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs font-semibold text-gray-600 mb-1">State *</label>
+                <label className="block text-xs font-semibold text-gray-600 mb-1">
+                  State *
+                </label>
                 <select
                   value={formData.state}
-                  onChange={(e) => setFormData({ ...formData, state: e.target.value })}
+                  onChange={(e) =>
+                    setFormData({ ...formData, state: e.target.value, city: '' })
+                  }
                   className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl"
                   required
                 >
                   <option value="">Select state...</option>
                   {NIGERIAN_STATES.map((s) => (
-                    <option key={s} value={s}>{s}</option>
+                    <option key={s} value={s}>
+                      {s}
+                    </option>
                   ))}
                 </select>
               </div>
               <div>
-                <label className="block text-xs font-semibold text-gray-600 mb-1">City *</label>
+                <label className="block text-xs font-semibold text-gray-600 mb-1">
+                  City *
+                </label>
                 <input
                   type="text"
-                  placeholder="e.g. Ikeja"
+                  placeholder={isFetchingCities ? 'Loading...' : 'e.g. Ikeja'}
                   value={formData.city}
                   onChange={(e) => setFormData({ ...formData, city: e.target.value })}
+                  list="city-suggestions"
                   className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl"
                   required
                 />
+                <datalist id="city-suggestions">
+                  {citySuggestions.map((c) => (
+                    <option key={c} value={c} />
+                  ))}
+                </datalist>
               </div>
             </div>
             <p className="text-xs text-gray-400 -mt-2">
@@ -170,7 +220,9 @@ export default function SignUpPage() {
                 type={showPassword ? 'text' : 'password'}
                 placeholder="Password (min 8 chars)"
                 value={formData.password}
-                onChange={(e) => setFormData({ ...formData, password: e.target.value })}
+                onChange={(e) =>
+                  setFormData({ ...formData, password: e.target.value })
+                }
                 className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl pr-12"
                 required
               />
@@ -187,7 +239,9 @@ export default function SignUpPage() {
               type="password"
               placeholder="Confirm Password"
               value={formData.confirmPassword}
-              onChange={(e) => setFormData({ ...formData, confirmPassword: e.target.value })}
+              onChange={(e) =>
+                setFormData({ ...formData, confirmPassword: e.target.value })
+              }
               className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl"
               required
             />
@@ -203,7 +257,9 @@ export default function SignUpPage() {
 
           <p className="mt-8 text-center text-sm text-gray-600">
             Already have an account?{' '}
-            <Link to="/" className="font-bold text-mamacare-dark hover:underline">Log in</Link>
+            <Link to="/" className="font-bold text-mamacare-dark hover:underline">
+              Log in
+            </Link>
           </p>
         </div>
       </div>
