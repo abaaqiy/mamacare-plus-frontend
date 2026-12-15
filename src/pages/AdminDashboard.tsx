@@ -1,18 +1,18 @@
 import { useState, useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
-import { Building2, Stethoscope, Plus, Loader2, CheckCircle2, Activity, X, Pencil, Trash2 } from 'lucide-react';
+import { Building2, Stethoscope, Plus, Loader2, CheckCircle2, Activity, X, Pencil, Trash2, Users } from 'lucide-react';
 import { toast } from 'sonner';
-import { 
-  getFacilities, createFacility, updateFacility, deleteFacility, 
-  getHealthcareWorkers, deleteWorker, 
-  getAllMothers, assignMotherToFacility, deleteMother, 
+import {
+  getFacilities, createFacility, updateFacility, deleteFacility,
+  getHealthcareWorkers, deleteWorker, updateWorker,
+  getAllMothers, deleteMother,
 } from '../api/admin';
 
 type Tab = 'overview' | 'facilities' | 'workers' | 'patients';
 
 export default function AdminDashboard() {
   const location = useLocation();
-  
+
   const searchParams = new URLSearchParams(location.search);
   const searchQuery = (searchParams.get('search') || '').toLowerCase();
 
@@ -22,29 +22,37 @@ export default function AdminDashboard() {
   if (location.pathname.includes('patients')) initialTab = 'patients';
 
   const [activeTab, setActiveTab] = useState<Tab>(initialTab);
-  
+
   const [facilities, setFacilities] = useState<any[]>([]);
   const [workers, setWorkers] = useState<any[]>([]);
   const [mothers, setMothers] = useState<any[]>([]);
   const [isLoading, setIsLoading] = useState(true);
 
   const [isFacilityModalOpen, setIsFacilityModalOpen] = useState(false);
-  const [, setIsWorkerModalOpen] = useState(false);
-  const [, setIsPatientModalOpen] = useState(false);
+  const [isEditWorkerModalOpen, setIsEditWorkerModalOpen] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const [editingFacilityId, setEditingFacilityId] = useState<string | null>(null);
-  const [, setEditingWorkerId] = useState<string | null>(null);
+  const [editingWorkerId, setEditingWorkerId] = useState<string | null>(null);
 
-  // ADDED: adminEmail and adminPassword
-  const [facilityForm, setFacilityForm] = useState({ 
-    name: '', facilityType: 'HOSPITAL', address: { city: '', lga: '', state: '' }, phone: '', email: '',
-    adminEmail: '', adminPassword: ''
+  const [facilityForm, setFacilityForm] = useState({
+    name: '',
+    facilityType: 'HOSPITAL',
+    address: { city: '', lga: '', state: '' },
+    phone: '',
+    email: '',
+    adminEmail: '',
+    adminPassword: '',
   });
-  
-  const [] = useState({ fullName: '', email: '', phone: '', password: '', facilityId: '', professionalRole: 'DOCTOR' });
-  const [, setEditWorkerForm] = useState({ fullName: '', phone: '', facilityId: '', professionalRole: 'DOCTOR', isVerified: true, availabilityStatus: 'AVAILABLE' });
-  const [] = useState({ fullName: '', email: '', phone: '', password: '', facilityId: '' });
+
+  const [editWorkerForm, setEditWorkerForm] = useState({
+    fullName: '',
+    phone: '',
+    facilityId: '',
+    professionalRole: 'DOCTOR',
+    isVerified: true,
+    availabilityStatus: 'AVAILABLE',
+  });
 
   useEffect(() => {
     if (location.pathname.includes('facilities')) setActiveTab('facilities');
@@ -60,38 +68,54 @@ export default function AdminDashboard() {
   const fetchData = async () => {
     setIsLoading(true);
     try {
-      const results = await Promise.allSettled([getFacilities(), getHealthcareWorkers(), getAllMothers()]);
+      const results = await Promise.allSettled([
+        getFacilities(),
+        getHealthcareWorkers(),
+        getAllMothers(),
+      ]);
       const facData = results[0].status === 'fulfilled' ? results[0].value : {};
       setFacilities(Array.isArray(facData) ? facData : (facData.facilities || facData.data || []));
-      
+
       const workData = results[1].status === 'fulfilled' ? results[1].value : {};
       setWorkers(Array.isArray(workData) ? workData : (workData.workers || workData.data || []));
-      
+
       const motherData = results[2].status === 'fulfilled' ? results[2].value : {};
       setMothers(Array.isArray(motherData) ? motherData : (motherData.mothers || motherData.data || []));
     } catch (error) {
-      console.error("Failed to fetch data", error);
+      console.error('Failed to fetch data', error);
     } finally {
       setIsLoading(false);
     }
   };
 
-  // --- FACILITY LOGIC ---
+  // ---------- FACILITY LOGIC ----------
   const openFacilityModal = (facility?: any) => {
     if (facility) {
       setEditingFacilityId(facility._id);
-      setFacilityForm({ 
-        name: facility.name, 
-        facilityType: facility.facilityType, 
-        address: { city: facility.address?.city || '', lga: facility.address?.lga || '', state: facility.address?.state || '' }, 
-        phone: facility.phone, 
+      setFacilityForm({
+        name: facility.name,
+        facilityType: facility.facilityType,
+        address: {
+          city: facility.address?.city || '',
+          lga: facility.address?.lga || '',
+          state: facility.address?.state || '',
+        },
+        phone: facility.phone,
         email: facility.email || '',
-        adminEmail: '', // Hide/clear on edit
-        adminPassword: '' // Hide/clear on edit
+        adminEmail: '',
+        adminPassword: '',
       });
     } else {
       setEditingFacilityId(null);
-      setFacilityForm({ name: '', facilityType: 'HOSPITAL', address: { city: '', lga: '', state: '' }, phone: '', email: '', adminEmail: '', adminPassword: '' });
+      setFacilityForm({
+        name: '',
+        facilityType: 'HOSPITAL',
+        address: { city: '', lga: '', state: '' },
+        phone: '',
+        email: '',
+        adminEmail: '',
+        adminPassword: '',
+      });
     }
     setIsFacilityModalOpen(true);
   };
@@ -101,35 +125,40 @@ export default function AdminDashboard() {
     setIsSubmitting(true);
     try {
       if (editingFacilityId) {
-        // Strip admin fields when editing
         const { adminEmail, adminPassword, ...updateData } = facilityForm;
         await updateFacility(editingFacilityId, updateData);
-        toast.success("Facility updated successfully");
+        toast.success('Facility updated successfully');
       } else {
         await createFacility(facilityForm);
-        toast.success("Facility & Admin created successfully");
+        toast.success('Facility & Admin created successfully');
       }
       setIsFacilityModalOpen(false);
       fetchData();
     } catch (error: any) {
-      toast.error(error.response?.data?.message || "Failed to save facility");
-    } finally { setIsSubmitting(false); }
+      toast.error(error.response?.data?.message || 'Failed to save facility');
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   const handleDeleteFacility = async (id: string) => {
-    toast("Deactivate this facility?", {
+    toast('Deactivate this facility?', {
       action: {
-        label: "Confirm",
+        label: 'Confirm',
         onClick: async () => {
-          try { await deleteFacility(id); fetchData(); toast.success("Facility deactivated"); } 
-          catch (e: any) { toast.error("Failed to delete"); }
-        }
+          try {
+            await deleteFacility(id);
+            fetchData();
+            toast.success('Facility deactivated');
+          } catch {
+            toast.error('Failed to delete');
+          }
+        },
       },
     });
   };
 
-  // --- WORKER LOGIC ---
-
+  // ---------- WORKER LOGIC ----------
   const openEditWorkerModal = (worker: any) => {
     setEditingWorkerId(worker._id);
     setEditWorkerForm({
@@ -140,9 +169,31 @@ export default function AdminDashboard() {
       isVerified: worker.isVerified ?? true,
       availabilityStatus: worker.availabilityStatus || 'AVAILABLE',
     });
-    setIsWorkerModalOpen(true);
+    setIsEditWorkerModalOpen(true);
   };
 
+  const handleUpdateWorker = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingWorkerId) return;
+    setIsSubmitting(true);
+    try {
+      const res = await updateWorker(editingWorkerId, {
+        fullName: editWorkerForm.fullName,
+        phone: editWorkerForm.phone,
+        facilityId: editWorkerForm.facilityId || undefined,
+        professionalRole: editWorkerForm.professionalRole,
+        isVerified: editWorkerForm.isVerified,
+        availabilityStatus: editWorkerForm.availabilityStatus,
+      });
+      setWorkers((prev) => prev.map((w) => (w._id === editingWorkerId ? res.worker : w)));
+      setIsEditWorkerModalOpen(false);
+      toast.success('Worker updated');
+    } catch (error: any) {
+      toast.error(error.response?.data?.message || 'Failed to update worker');
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
 
   const handleDeleteWorker = async (id: string) => {
     toast('Delete this worker permanently?', {
@@ -153,48 +204,68 @@ export default function AdminDashboard() {
             await deleteWorker(id);
             setWorkers((prev) => prev.filter((w) => w._id !== id));
             toast.success('Worker deleted');
-          } catch { toast.error('Failed to delete'); }
+          } catch {
+            toast.error('Failed to delete');
+          }
         },
       },
     });
   };
 
-  // --- PATIENT LOGIC ---
-
+  // ---------- PATIENT LOGIC ----------
   const handleDeleteMother = async (id: string) => {
-    toast("Delete this patient permanently?", {
+    toast('Delete this patient permanently?', {
       action: {
-        label: "Confirm",
+        label: 'Confirm',
         onClick: async () => {
-          try { await deleteMother(id); fetchData(); toast.success("Patient deleted"); } 
-          catch { toast.error("Failed to delete"); }
+          try {
+            await deleteMother(id);
+            fetchData();
+            toast.success('Patient deleted');
+          } catch {
+            toast.error('Failed to delete');
+          }
         },
       },
     });
   };
 
-  const handleAssignFacility = async (motherId: string, facilityId: string) => {
-    if (!facilityId) return;
-    try { await assignMotherToFacility(motherId, facilityId); fetchData(); toast.success("Facility assigned"); } 
-    catch { toast.error("Failed to assign facility"); }
-  };
 
-  // --- SEARCH FILTERS ---
-  const filteredFacilities = facilities.filter(f => (f.name || '').toLowerCase().includes(searchQuery) || (f.address?.city || '').toLowerCase().includes(searchQuery));
-  const filteredWorkers = workers.filter(w => (w.user?.fullName || '').toLowerCase().includes(searchQuery) || (w.professionalRole || '').toLowerCase().includes(searchQuery));
-  const filteredMothers = mothers.filter(m => (m.fullName || '').toLowerCase().includes(searchQuery) || (m.email || '').toLowerCase().includes(searchQuery));
+  // ---------- SEARCH FILTERS ----------
+  const filteredFacilities = facilities.filter(
+    (f) =>
+      (f.name || '').toLowerCase().includes(searchQuery) ||
+      (f.address?.city || '').toLowerCase().includes(searchQuery)
+  );
+  const filteredWorkers = workers.filter(
+    (w) =>
+      (w.user?.fullName || '').toLowerCase().includes(searchQuery) ||
+      (w.professionalRole || '').toLowerCase().includes(searchQuery)
+  );
+  const filteredMothers = mothers.filter(
+    (m) =>
+      (m.fullName || '').toLowerCase().includes(searchQuery) ||
+      (m.email || '').toLowerCase().includes(searchQuery)
+  );
 
   return (
     <div className="max-w-[1500px] mx-auto space-y-6">
       <div>
         <h1 className="text-xl md:text-2xl font-bold text-gray-800">Admin Dashboard</h1>
-        <p className="text-sm text-gray-500 mt-1">Manage facilities, staff, and patients.</p>
+        <p className="text-sm text-gray-500 mt-1">
+          Manage facilities, staff, and patients.
+        </p>
       </div>
 
       {searchQuery && activeTab !== 'overview' && (
         <div className="bg-blue-50 text-blue-700 px-4 py-2 rounded-lg text-sm font-medium flex justify-between items-center">
           <span>Showing results for "{searchQuery}"</span>
-          <button onClick={() => window.history.replaceState({}, '', location.pathname)} className="text-xs underline">Clear</button>
+          <button
+            onClick={() => window.history.replaceState({}, '', location.pathname)}
+            className="text-xs underline"
+          >
+            Clear
+          </button>
         </div>
       )}
 
@@ -202,19 +273,32 @@ export default function AdminDashboard() {
       {activeTab === 'overview' && (
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4 md:gap-6">
           <div className="bg-white p-6 rounded-2xl border border-gray-100 shadow-sm">
-            <div className="w-12 h-12 rounded-full bg-mamacare-dark/10 flex items-center justify-center text-mamacare-dark mb-4"><Building2 size={24} /></div>
+            <div className="w-12 h-12 rounded-full bg-mamacare-dark/10 flex items-center justify-center text-mamacare-dark mb-4">
+              <Building2 size={24} />
+            </div>
             <p className="text-sm font-medium text-gray-500">Total Facilities</p>
-            <p className="text-3xl font-bold text-gray-900 mt-1">{isLoading ? '-' : facilities.length}</p>
+            <p className="text-3xl font-bold text-gray-900 mt-1">
+              {isLoading ? '-' : facilities.length}
+            </p>
           </div>
           <div className="bg-white p-6 rounded-2xl border border-gray-100 shadow-sm">
-            <div className="w-12 h-12 rounded-full bg-mamacare-light/20 flex items-center justify-center text-mamacare-light mb-4"><Stethoscope size={24} /></div>
+            <div className="w-12 h-12 rounded-full bg-mamacare-light/20 flex items-center justify-center text-mamacare-light mb-4">
+              <Stethoscope size={24} />
+            </div>
             <p className="text-sm font-medium text-gray-500">Total Workers</p>
-            <p className="text-3xl font-bold text-gray-900 mt-1">{isLoading ? '-' : workers.length}</p>
+            <p className="text-3xl font-bold text-gray-900 mt-1">
+              {isLoading ? '-' : workers.length}
+            </p>
           </div>
           <div className="bg-mamacare-dark p-6 rounded-2xl shadow-md text-white">
-            <div className="w-12 h-12 rounded-full bg-white/20 flex items-center justify-center text-white mb-4"><Activity size={24} /></div>
+            <div className="w-12 h-12 rounded-full bg-white/20 flex items-center justify-center text-white mb-4">
+              <Activity size={24} />
+            </div>
             <p className="text-sm font-medium opacity-80">System Status</p>
-            <p className="text-xl font-bold mt-1 flex items-center gap-2"><span className="w-3 h-3 bg-green-400 rounded-full animate-pulse"></span> Operational</p>
+            <p className="text-xl font-bold mt-1 flex items-center gap-2">
+              <span className="w-3 h-3 bg-green-400 rounded-full animate-pulse"></span>{' '}
+              Operational
+            </p>
           </div>
         </div>
       )}
@@ -223,192 +307,515 @@ export default function AdminDashboard() {
       {activeTab === 'facilities' && (
         <div className="space-y-4">
           <div className="flex justify-end">
-            <button onClick={() => openFacilityModal()} className="bg-mamacare-dark text-white px-4 md:px-6 py-2.5 rounded-lg font-medium flex items-center gap-2 hover:bg-mamacare-dark/90 shadow-md text-sm md:text-base">
+            <button
+              onClick={() => openFacilityModal()}
+              className="bg-mamacare-dark text-white px-4 md:px-6 py-2.5 rounded-lg font-medium flex items-center gap-2 hover:bg-mamacare-dark/90 shadow-md text-sm md:text-base"
+            >
               <Plus size={18} /> Add Facility
             </button>
           </div>
           <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
-            {isLoading ? <div className="p-12 flex justify-center"><Loader2 className="animate-spin text-mamacare-dark" size={32} /></div> : (
+            {isLoading ? (
+              <div className="p-12 flex justify-center">
+                <Loader2 className="animate-spin text-mamacare-dark" size={32} />
+              </div>
+            ) : (
               <div className="overflow-x-auto">
                 <table className="w-full min-w-[720px] text-left text-sm">
                   <thead className="bg-gray-50 text-gray-500 border-b border-gray-100">
-                    <tr><th className="px-4 md:px-6 py-4 font-medium">Facility</th><th className="px-4 md:px-6 py-4 font-medium">Type</th><th className="px-4 md:px-6 py-4 font-medium">Location</th><th className="px-4 md:px-6 py-4 font-medium">Phone</th><th className="px-4 md:px-6 py-4 font-medium text-right">Actions</th></tr>
+                    <tr>
+                      <th className="px-4 md:px-6 py-4 font-medium">Facility</th>
+                      <th className="px-4 md:px-6 py-4 font-medium">Type</th>
+                      <th className="px-4 md:px-6 py-4 font-medium">Location</th>
+                      <th className="px-4 md:px-6 py-4 font-medium">Phone</th>
+                      <th className="px-4 md:px-6 py-4 font-medium text-right">Actions</th>
+                    </tr>
                   </thead>
                   <tbody className="divide-y divide-gray-50">
                     {filteredFacilities.map((f: any) => (
                       <tr key={f._id} className="hover:bg-gray-50/50">
-                        <td className="px-4 md:px-6 py-4 font-medium text-gray-800">{f.name}</td>
-                        <td className="px-4 md:px-6 py-4 text-gray-600">{f.facilityType}</td>
-                        <td className="px-4 md:px-6 py-4 text-gray-600">{f.address?.city}, {f.address?.state}</td>
+                        <td className="px-4 md:px-6 py-4 font-medium text-gray-800">
+                          {f.name}
+                        </td>
+                        <td className="px-4 md:px-6 py-4 text-gray-600">
+                          {f.facilityType}
+                        </td>
+                        <td className="px-4 md:px-6 py-4 text-gray-600">
+                          {f.address?.city}, {f.address?.state}
+                        </td>
                         <td className="px-4 md:px-6 py-4 text-gray-600">{f.phone}</td>
                         <td className="px-4 md:px-6 py-4 text-right whitespace-nowrap">
                           <div className="flex justify-end gap-2">
-                            <button onClick={() => openFacilityModal(f)} className="text-gray-400 hover:text-blue-500 p-1"><Pencil size={18} /></button>
-                            <button onClick={() => handleDeleteFacility(f._id)} className="text-gray-400 hover:text-red-500 p-1"><Trash2 size={18} /></button>
+                            <button
+                              onClick={() => openFacilityModal(f)}
+                              className="text-gray-400 hover:text-blue-500 p-1"
+                            >
+                              <Pencil size={18} />
+                            </button>
+                            <button
+                              onClick={() => handleDeleteFacility(f._id)}
+                              className="text-gray-400 hover:text-red-500 p-1"
+                            >
+                              <Trash2 size={18} />
+                            </button>
                           </div>
                         </td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
-                {filteredFacilities.length === 0 && <div className="p-12 text-center text-gray-400 text-sm">No facilities found.</div>}
+                {filteredFacilities.length === 0 && (
+                  <div className="p-12 text-center text-gray-400 text-sm">
+                    No facilities found.
+                  </div>
+                )}
               </div>
             )}
           </div>
         </div>
       )}
 
-      {/* WORKERS TAB */}
+      {/* WORKERS TAB — read-only + edit/delete, NO "Register Worker" button */}
       {activeTab === 'workers' && (
         <div className="space-y-4">
-          <div className="flex justify-end">
-            <button onClick={() => setIsWorkerModalOpen(true)} className="bg-mamacare-dark text-white px-4 md:px-6 py-2.5 rounded-lg font-medium flex items-center gap-2 hover:bg-mamacare-dark/90 shadow-md text-sm md:text-base">
-              <Plus size={18} /> Register Worker
-            </button>
+          <div className="bg-blue-50 border border-blue-100 text-blue-700 px-4 py-3 rounded-lg text-sm flex items-start gap-2">
+            <Users size={16} className="mt-0.5 shrink-0" />
+            <div>
+              Workers are onboarded by their respective <strong>Facility Admins</strong>. Use this view to monitor or edit worker profiles, or remove access if needed.
+            </div>
           </div>
+
           <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
-            {isLoading ? <div className="p-12 flex justify-center"><Loader2 className="animate-spin text-mamacare-dark" size={32} /></div> : (
+            {isLoading ? (
+              <div className="p-12 flex justify-center">
+                <Loader2 className="animate-spin text-mamacare-dark" size={32} />
+              </div>
+            ) : (
               <div className="overflow-x-auto">
                 <table className="w-full min-w-[860px] text-left text-sm">
                   <thead className="bg-gray-50 text-gray-500 border-b border-gray-100">
-                    <tr><th className="px-4 md:px-6 py-4 font-medium">Worker</th><th className="px-4 md:px-6 py-4 font-medium">Role</th><th className="px-4 md:px-6 py-4 font-medium">Facility</th><th className="px-4 md:px-6 py-4 font-medium">Status</th><th className="px-4 md:px-6 py-4 font-medium text-right">Actions</th></tr>
+                    <tr>
+                      <th className="px-4 md:px-6 py-4 font-medium">Worker</th>
+                      <th className="px-4 md:px-6 py-4 font-medium">Role</th>
+                      <th className="px-4 md:px-6 py-4 font-medium">Facility</th>
+                      <th className="px-4 md:px-6 py-4 font-medium">Status</th>
+                      <th className="px-4 md:px-6 py-4 font-medium text-right">Actions</th>
+                    </tr>
                   </thead>
                   <tbody className="divide-y divide-gray-50">
                     {filteredWorkers.map((w: any) => (
                       <tr key={w._id} className="hover:bg-gray-50/50">
                         <td className="px-4 md:px-6 py-4">
                           <div>
-                            <p className="font-medium text-gray-800">{w.user?.fullName || 'Unknown'}</p>
-                            <p className="text-xs text-gray-500">{w.user?.email || '—'}</p>
+                            <p className="font-medium text-gray-800">
+                              {w.user?.fullName || 'Unknown'}
+                            </p>
+                            <p className="text-xs text-gray-500">
+                              {w.user?.email || '—'}
+                            </p>
                           </div>
                         </td>
-                        <td className="px-4 md:px-6 py-4 text-gray-600">{w.professionalRole}</td>
-                        <td className="px-4 md:px-6 py-4 text-gray-600">{w.facility?.name || 'N/A'}</td>
+                        <td className="px-4 md:px-6 py-4 text-gray-600">
+                          {w.professionalRole}
+                        </td>
+                        <td className="px-4 md:px-6 py-4 text-gray-600">
+                          {w.facility?.name || 'N/A'}
+                        </td>
                         <td className="px-4 md:px-6 py-4">
-                          {w.isVerified ? <span className="inline-flex items-center gap-1 text-green-600 font-medium text-xs whitespace-nowrap"><CheckCircle2 size={14} /> Verified</span> : <span className="text-orange-500 font-medium text-xs">Pending</span>}
+                          {w.isVerified ? (
+                            <span className="inline-flex items-center gap-1 text-green-600 font-medium text-xs whitespace-nowrap">
+                              <CheckCircle2 size={14} /> Verified
+                            </span>
+                          ) : (
+                            <span className="text-orange-500 font-medium text-xs">Pending</span>
+                          )}
                         </td>
                         <td className="px-4 md:px-6 py-4 text-right whitespace-nowrap">
                           <div className="flex justify-end gap-2">
-                            <button onClick={() => openEditWorkerModal(w)} className="text-gray-400 hover:text-blue-500 p-1"><Pencil size={18} /></button>
-                            <button onClick={() => handleDeleteWorker(w._id)} className="text-gray-400 hover:text-red-500 p-1"><Trash2 size={18} /></button>
+                            <button
+                              onClick={() => openEditWorkerModal(w)}
+                              className="text-gray-400 hover:text-blue-500 p-1"
+                            >
+                              <Pencil size={18} />
+                            </button>
+                            <button
+                              onClick={() => handleDeleteWorker(w._id)}
+                              className="text-gray-400 hover:text-red-500 p-1"
+                            >
+                              <Trash2 size={18} />
+                            </button>
                           </div>
                         </td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
-                {filteredWorkers.length === 0 && <div className="p-12 text-center text-gray-400 text-sm">No workers found.</div>}
+                {filteredWorkers.length === 0 && (
+                  <div className="p-12 text-center text-gray-400 text-sm">
+                    No workers found.
+                  </div>
+                )}
               </div>
             )}
           </div>
         </div>
       )}
 
-      {/* PATIENTS TAB */}
+      {/* PATIENTS TAB — read-only + assign facility, NO "Register Patient" button */}
       {activeTab === 'patients' && (
         <div className="space-y-4">
-          <div className="flex justify-end">
-            <button onClick={() => setIsPatientModalOpen(true)} className="bg-mamacare-dark text-white px-4 md:px-6 py-2.5 rounded-lg font-medium flex items-center gap-2 hover:bg-mamacare-dark/90 shadow-md text-sm md:text-base">
-              <Plus size={18} /> Register Patient
-            </button>
+          <div className="bg-blue-50 border border-blue-100 text-blue-700 px-4 py-3 rounded-lg text-sm flex items-start gap-2">
+            <Users size={16} className="mt-0.5 shrink-0" />
+            <div>
+              Patients self-register from the login page. Use this view to monitor them, assign a facility, or remove accounts if needed.
+            </div>
           </div>
+
           <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
-            {isLoading ? <div className="p-12 flex justify-center"><Loader2 className="animate-spin text-mamacare-dark" size={32} /></div> : (
+            {isLoading ? (
+              <div className="p-12 flex justify-center">
+                <Loader2 className="animate-spin text-mamacare-dark" size={32} />
+              </div>
+            ) : (
               <div className="overflow-x-auto">
                 <table className="w-full min-w-[860px] text-left text-sm">
                   <thead className="bg-gray-50 text-gray-500 border-b border-gray-100">
-                    <tr><th className="px-4 md:px-6 py-4 font-medium">Patient</th><th className="px-4 md:px-6 py-4 font-medium">Email</th><th className="px-4 md:px-6 py-4 font-medium">Facility</th><th className="px-4 md:px-6 py-4 font-medium">Assign</th><th className="px-4 md:px-6 py-4 font-medium text-right">Actions</th></tr>
+                    <tr>
+                      <th className="px-4 md:px-6 py-4 font-medium">Patient</th>
+                      <th className="px-4 md:px-6 py-4 font-medium">Email</th>
+                      <th className="px-4 md:px-6 py-4 font-medium">Location</th>
+                      <th className="px-4 md:px-6 py-4 font-medium">Facility</th>
+                      <th className="px-4 md:px-6 py-4 font-medium text-right">Actions</th>
+                    </tr>
                   </thead>
                   <tbody className="divide-y divide-gray-50">
                     {filteredMothers.map((m: any) => (
                       <tr key={m._id} className="hover:bg-gray-50/50">
                         <td className="px-4 md:px-6 py-4 font-medium text-gray-800">
                           <div className="flex items-center gap-3">
-                            <div className="w-8 h-8 rounded-full bg-mamacare-dark/10 flex items-center justify-center text-mamacare-dark font-bold text-xs shrink-0">{m.fullName?.charAt(0) || 'M'}</div>
+                            <div className="w-8 h-8 rounded-full bg-mamacare-dark/10 flex items-center justify-center text-mamacare-dark font-bold text-xs shrink-0">
+                              {m.fullName?.charAt(0) || 'M'}
+                            </div>
                             <span className="truncate">{m.fullName}</span>
                           </div>
                         </td>
-                        <td className="px-4 md:px-6 py-4 text-gray-600">{m.email}</td>
-                        <td className="px-4 md:px-6 py-4">
-                          {m.facility ? <span className="bg-green-100 text-green-700 px-2 py-1 rounded-md text-xs font-semibold whitespace-nowrap">{m.facility.name}</span> : <span className="bg-red-100 text-red-700 px-2 py-1 rounded-md text-xs font-semibold whitespace-nowrap">Unassigned</span>}
+                        <td className="px-4 md:px-6 py-4 text-gray-600">
+                          {m.email}
+                        </td>
+                        <td className="px-4 md:px-6 py-4 text-gray-600 text-xs">
+                          {m.city && m.state
+                            ? `${m.city}, ${m.state}`
+                            : '—'}
                         </td>
                         <td className="px-4 md:px-6 py-4">
-                          <select onChange={(e) => handleAssignFacility(m._id, e.target.value)} value={m.facility?._id || ''} className="px-2 md:px-3 py-2 border rounded-lg text-sm bg-white w-full min-w-[140px] max-w-xs">
-                            <option value="" disabled>Select...</option>
-                            {facilities.map((f: any) => <option key={f._id} value={f._id}>{f.name}</option>)}
-                          </select>
+                          {m.facility ? (
+                            <span className="bg-green-100 text-green-700 px-2 py-1 rounded-md text-xs font-semibold whitespace-nowrap">
+                              {m.facility.name}
+                            </span>
+                          ) : (
+                            <span className="bg-gray-100 text-gray-500 px-2 py-1 rounded-md text-xs font-semibold whitespace-nowrap">
+                              Not assigned
+                            </span>
+                          )}
                         </td>
                         <td className="px-4 md:px-6 py-4 text-right">
-                          <button onClick={() => handleDeleteMother(m._id)} className="text-gray-400 hover:text-red-500 p-1"><Trash2 size={18} /></button>
+                          <button
+                            onClick={() => handleDeleteMother(m._id)}
+                            className="text-gray-400 hover:text-red-500 p-1"
+                          >
+                            <Trash2 size={18} />
+                          </button>
                         </td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
-                {filteredMothers.length === 0 && <div className="p-12 text-center text-gray-400 text-sm">No mothers found.</div>}
+                {filteredMothers.length === 0 && (
+                  <div className="p-12 text-center text-gray-400 text-sm">
+                    No patients found.
+                  </div>
+                )}
               </div>
             )}
           </div>
         </div>
       )}
 
-      {/* FACILITY MODAL */}
+      {/* FACILITY MODAL (with admin fields when creating) */}
       {isFacilityModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-          <div className="absolute inset-0 bg-black/40 backdrop-blur-sm" onClick={() => setIsFacilityModalOpen(false)}></div>
+          <div
+            className="absolute inset-0 bg-black/40 backdrop-blur-sm"
+            onClick={() => setIsFacilityModalOpen(false)}
+          ></div>
           <div className="relative bg-white rounded-2xl shadow-xl w-full max-w-md p-6 max-h-[90vh] overflow-y-auto">
             <div className="flex justify-between items-center mb-4">
-              <h2 className="text-lg font-bold">{editingFacilityId ? 'Edit Facility' : 'Add New Facility'}</h2>
-              <button onClick={() => setIsFacilityModalOpen(false)} className="text-gray-400 hover:text-red-500"><X size={20} /></button>
+              <h2 className="text-lg font-bold">
+                {editingFacilityId ? 'Edit Facility' : 'Add New Facility'}
+              </h2>
+              <button
+                onClick={() => setIsFacilityModalOpen(false)}
+                className="text-gray-400 hover:text-red-500"
+              >
+                <X size={20} />
+              </button>
             </div>
             <form onSubmit={handleSaveFacility} className="space-y-4">
-              <input type="text" placeholder="Facility Name" value={facilityForm.name} onChange={e => setFacilityForm({...facilityForm, name: e.target.value})} className="w-full px-4 py-2 border rounded-lg" required />
-              <select value={facilityForm.facilityType} onChange={e => setFacilityForm({...facilityForm, facilityType: e.target.value})} className="w-full px-4 py-2 border rounded-lg bg-white">
+              <input
+                type="text"
+                placeholder="Facility Name"
+                value={facilityForm.name}
+                onChange={(e) =>
+                  setFacilityForm({ ...facilityForm, name: e.target.value })
+                }
+                className="w-full px-4 py-2 border rounded-lg"
+                required
+              />
+              <select
+                value={facilityForm.facilityType}
+                onChange={(e) =>
+                  setFacilityForm({ ...facilityForm, facilityType: e.target.value })
+                }
+                className="w-full px-4 py-2 border rounded-lg bg-white"
+              >
                 <option value="HOSPITAL">Hospital</option>
                 <option value="CLINIC">Clinic</option>
                 <option value="MATERNITY_HOME">Maternity Home</option>
               </select>
               <div className="grid grid-cols-2 gap-3">
-                <input type="text" placeholder="City" value={facilityForm.address.city} onChange={e => setFacilityForm({...facilityForm, address: {...facilityForm.address, city: e.target.value}})} className="w-full px-4 py-2 border rounded-lg" required />
-                <input type="text" placeholder="State" value={facilityForm.address.state} onChange={e => setFacilityForm({...facilityForm, address: {...facilityForm.address, state: e.target.value}})} className="w-full px-4 py-2 border rounded-lg" required />
+                <input
+                  type="text"
+                  placeholder="City"
+                  value={facilityForm.address.city}
+                  onChange={(e) =>
+                    setFacilityForm({
+                      ...facilityForm,
+                      address: { ...facilityForm.address, city: e.target.value },
+                    })
+                  }
+                  className="w-full px-4 py-2 border rounded-lg"
+                  required
+                />
+                <input
+                  type="text"
+                  placeholder="State"
+                  value={facilityForm.address.state}
+                  onChange={(e) =>
+                    setFacilityForm({
+                      ...facilityForm,
+                      address: { ...facilityForm.address, state: e.target.value },
+                    })
+                  }
+                  className="w-full px-4 py-2 border rounded-lg"
+                  required
+                />
               </div>
-              <input type="text" placeholder="LGA" value={facilityForm.address.lga} onChange={e => setFacilityForm({...facilityForm, address: {...facilityForm.address, lga: e.target.value}})} className="w-full px-4 py-2 border rounded-lg" required />
-              <input type="text" placeholder="Phone" value={facilityForm.phone} onChange={e => setFacilityForm({...facilityForm, phone: e.target.value})} className="w-full px-4 py-2 border rounded-lg" required />
-              <input type="email" placeholder="Facility Email" value={facilityForm.email} onChange={e => setFacilityForm({...facilityForm, email: e.target.value})} className="w-full px-4 py-2 border rounded-lg" required />
-              
-              {/* ONLY SHOW ADMIN FIELDS WHEN CREATING A NEW FACILITY */}
+              <input
+                type="text"
+                placeholder="LGA"
+                value={facilityForm.address.lga}
+                onChange={(e) =>
+                  setFacilityForm({
+                    ...facilityForm,
+                    address: { ...facilityForm.address, lga: e.target.value },
+                  })
+                }
+                className="w-full px-4 py-2 border rounded-lg"
+                required
+              />
+              <input
+                type="text"
+                placeholder="Phone"
+                value={facilityForm.phone}
+                onChange={(e) =>
+                  setFacilityForm({ ...facilityForm, phone: e.target.value })
+                }
+                className="w-full px-4 py-2 border rounded-lg"
+                required
+              />
+              <input
+                type="email"
+                placeholder="Facility Email"
+                value={facilityForm.email}
+                onChange={(e) =>
+                  setFacilityForm({ ...facilityForm, email: e.target.value })
+                }
+                className="w-full px-4 py-2 border rounded-lg"
+                required
+              />
+
               {!editingFacilityId && (
                 <div className="border-t border-gray-100 pt-4 mt-4">
-                  <p className="text-xs font-bold text-gray-500 mb-2 uppercase tracking-wide">Create Facility Admin Account</p>
-                  <input 
-                    type="email" 
-                    placeholder="Admin Email Address" 
-                    value={facilityForm.adminEmail} 
-                    onChange={e => setFacilityForm({...facilityForm, adminEmail: e.target.value})} 
-                    className="w-full px-4 py-2 border rounded-lg mb-2" 
-                    required 
+                  <p className="text-xs font-bold text-gray-500 mb-2 uppercase tracking-wide">
+                    Create Facility Admin Account
+                  </p>
+                  <input
+                    type="email"
+                    placeholder="Admin Email Address"
+                    value={facilityForm.adminEmail}
+                    onChange={(e) =>
+                      setFacilityForm({ ...facilityForm, adminEmail: e.target.value })
+                    }
+                    className="w-full px-4 py-2 border rounded-lg mb-2"
+                    required
                   />
-                  <input 
-                    type="text" 
-                    placeholder="Admin Password" 
-                    value={facilityForm.adminPassword} 
-                    onChange={e => setFacilityForm({...facilityForm, adminPassword: e.target.value})} 
-                    className="w-full px-4 py-2 border rounded-lg" 
-                    required 
+                  <input
+                    type="text"
+                    placeholder="Admin Password"
+                    value={facilityForm.adminPassword}
+                    onChange={(e) =>
+                      setFacilityForm({ ...facilityForm, adminPassword: e.target.value })
+                    }
+                    className="w-full px-4 py-2 border rounded-lg"
+                    required
                   />
                 </div>
               )}
 
-              <button type="submit" disabled={isSubmitting} className="w-full bg-mamacare-dark text-white py-3 rounded-lg font-semibold mt-4 disabled:opacity-50">
-                {isSubmitting ? 'Saving...' : (editingFacilityId ? 'Update Facility' : 'Create Facility & Admin')}
+              <button
+                type="submit"
+                disabled={isSubmitting}
+                className="w-full bg-mamacare-dark text-white py-3 rounded-lg font-semibold mt-4 disabled:opacity-50"
+              >
+                {isSubmitting
+                  ? 'Saving...'
+                  : editingFacilityId
+                  ? 'Update Facility'
+                  : 'Create Facility & Admin'}
               </button>
             </form>
           </div>
         </div>
       )}
 
-      {/* ... REST OF THE MODALS (WORKER, EDIT WORKER, PATIENT) ... */}
-      {/* Make sure to keep your existing modals down here */}
+      {/* EDIT WORKER MODAL */}
+      {isEditWorkerModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div
+            className="absolute inset-0 bg-black/40 backdrop-blur-sm"
+            onClick={() => setIsEditWorkerModalOpen(false)}
+          ></div>
+          <div className="relative bg-white rounded-2xl shadow-xl w-full max-w-md p-6 max-h-[90vh] overflow-y-auto">
+            <div className="flex justify-between items-center mb-4">
+              <h2 className="text-lg font-bold">Edit Worker</h2>
+              <button
+                onClick={() => setIsEditWorkerModalOpen(false)}
+                className="text-gray-400 hover:text-red-500"
+              >
+                <X size={20} />
+              </button>
+            </div>
+            <form onSubmit={handleUpdateWorker} className="space-y-4">
+              <div>
+                <label className="block text-xs font-medium text-gray-600 mb-1">
+                  Full Name
+                </label>
+                <input
+                  type="text"
+                  value={editWorkerForm.fullName}
+                  onChange={(e) =>
+                    setEditWorkerForm({ ...editWorkerForm, fullName: e.target.value })
+                  }
+                  className="w-full px-4 py-2 border rounded-lg"
+                  required
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-gray-600 mb-1">
+                  Phone
+                </label>
+                <input
+                  type="text"
+                  value={editWorkerForm.phone}
+                  onChange={(e) =>
+                    setEditWorkerForm({ ...editWorkerForm, phone: e.target.value })
+                  }
+                  className="w-full px-4 py-2 border rounded-lg"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-gray-600 mb-1">
+                  Facility
+                </label>
+                <select
+                  value={editWorkerForm.facilityId}
+                  onChange={(e) =>
+                    setEditWorkerForm({ ...editWorkerForm, facilityId: e.target.value })
+                  }
+                  className="w-full px-4 py-2 border rounded-lg bg-white"
+                  required
+                >
+                  <option value="">Select a facility...</option>
+                  {facilities.map((f: any) => (
+                    <option key={f._id} value={f._id}>
+                      {f.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-gray-600 mb-1">
+                  Professional Role
+                </label>
+                <select
+                  value={editWorkerForm.professionalRole}
+                  onChange={(e) =>
+                    setEditWorkerForm({
+                      ...editWorkerForm,
+                      professionalRole: e.target.value,
+                    })
+                  }
+                  className="w-full px-4 py-2 border rounded-lg bg-white"
+                >
+                  <option value="DOCTOR">Doctor</option>
+                  <option value="NURSE">Nurse</option>
+                  <option value="MIDWIFE">Midwife</option>
+                  <option value="OTHER">Other</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-gray-600 mb-1">
+                  Availability Status
+                </label>
+                <select
+                  value={editWorkerForm.availabilityStatus}
+                  onChange={(e) =>
+                    setEditWorkerForm({
+                      ...editWorkerForm,
+                      availabilityStatus: e.target.value,
+                    })
+                  }
+                  className="w-full px-4 py-2 border rounded-lg bg-white"
+                >
+                  <option value="AVAILABLE">Available</option>
+                  <option value="UNAVAILABLE">Unavailable</option>
+                </select>
+              </div>
+              <label className="flex items-center gap-2 text-sm text-gray-700">
+                <input
+                  type="checkbox"
+                  checked={editWorkerForm.isVerified}
+                  onChange={(e) =>
+                    setEditWorkerForm({
+                      ...editWorkerForm,
+                      isVerified: e.target.checked,
+                    })
+                  }
+                  className="w-4 h-4"
+                />
+                Verified
+              </label>
+              <button
+                type="submit"
+                disabled={isSubmitting}
+                className="w-full bg-mamacare-dark text-white py-3 rounded-lg font-semibold mt-2 disabled:opacity-50"
+              >
+                {isSubmitting ? 'Saving...' : 'Save Changes'}
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
