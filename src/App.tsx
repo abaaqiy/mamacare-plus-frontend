@@ -5,6 +5,7 @@ import { Toaster } from 'sonner';
 import PatientLayout from './layouts/PatientLayout';
 import DashboardLayout from './layouts/DashboardLayout';
 import ProtectedRoute from './components/ProtectedRoute';
+import VerifyOtpPage from './pages/VerifyOtpPage';
 
 // Public Pages
 import LoginPage from './pages/LoginPage';
@@ -39,6 +40,7 @@ function App() {
         <Route path="/" element={<LoginPage />} />
         <Route path="/patient/signup" element={<SignUpPage />} />
         <Route path="/doctor/signup" element={<SignUpPage />} />
+        <Route path="/verify-otp" element={<VerifyOtpPage />} />
 
         {/* Patient Routes */}
         <Route 

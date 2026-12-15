@@ -34,7 +34,7 @@ export default function SignUpPage() {
   const [error, setError] = useState('');
   const [isLoading, setIsLoading] = useState(false);
 
-  // Block worker self-registration
+  // Block worker self-registration (per B2B2C architecture)
   if (!isPatient) {
     return (
       <div className="min-h-screen bg-mamacare-bg flex items-center justify-center p-4">
@@ -47,7 +47,10 @@ export default function SignUpPage() {
             Healthcare workers are now onboarded directly by their Facility Administrator.
             Please contact your clinic admin to get your login credentials.
           </p>
-          <Link to="/" className="w-full block bg-mamacare-dark text-white py-3 rounded-xl font-bold hover:bg-mamacare-dark/90">
+          <Link
+            to="/"
+            className="w-full block bg-mamacare-dark text-white py-3 rounded-xl font-bold hover:bg-mamacare-dark/90"
+          >
             Return to Login
           </Link>
         </div>
@@ -96,7 +99,7 @@ export default function SignUpPage() {
 
     setIsLoading(true);
     try {
-      await axiosClient.post('/auth/register', {
+      const payload = {
         fullName: formData.fullName,
         email: formData.email,
         phone: formData.phone,
@@ -104,10 +107,18 @@ export default function SignUpPage() {
         role: 'MOTHER',
         state: formData.state,
         city: formData.city,
-      });
+      };
 
-      toast.success('Account created successfully! Please log in.');
-      navigate('/');
+      const res = await axiosClient.post('/auth/register', payload);
+
+      sessionStorage.setItem('otp_email', res.data.email);
+      sessionStorage.setItem('otp_purpose', 'SIGNUP');
+      sessionStorage.setItem('otp_signup_payload', JSON.stringify(payload));
+
+      toast.success('Verification code sent! Check your email.');
+      navigate('/verify-otp', {
+        state: { email: res.data.email, purpose: 'SIGNUP' },
+      });
     } catch (err: any) {
       const msg = err.response?.data?.message || 'Failed to create account.';
       setError(msg);
