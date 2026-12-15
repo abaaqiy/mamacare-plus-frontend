@@ -1,45 +1,38 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { Eye, EyeOff, Loader2, ShieldAlert } from 'lucide-react';
 import { toast } from 'sonner';
 import logo from '../assets/mamacare-logo.png';
 import axiosClient from '../api/axiosClient';
 
+const NIGERIAN_STATES = [
+  'Abia', 'Adamawa', 'Akwa Ibom', 'Anambra', 'Bauchi', 'Bayelsa', 'Benue',
+  'Borno', 'Cross River', 'Delta', 'Ebonyi', 'Edo', 'Ekiti', 'Enugu',
+  'FCT - Abuja', 'Gombe', 'Imo', 'Jigawa', 'Kaduna', 'Kano', 'Katsina',
+  'Kebbi', 'Kogi', 'Kwara', 'Lagos', 'Nasarawa', 'Niger', 'Ogun', 'Ondo',
+  'Osun', 'Oyo', 'Plateau', 'Rivers', 'Sokoto', 'Taraba', 'Yobe', 'Zamfara',
+];
+
 export default function SignUpPage() {
   const navigate = useNavigate();
   const location = useLocation();
-  
   const isPatient = location.pathname.includes('patient');
 
   const [formData, setFormData] = useState({
-    fullName: '', email: '', phone: '', password: '', confirmPassword: '', facilityId: ''
+    fullName: '',
+    email: '',
+    phone: '',
+    password: '',
+    confirmPassword: '',
+    state: '',
+    city: '',
   });
-  
-  const [facilities, setFacilities] = useState<any[]>([]);
-  const [isFetchingFacilities, setIsFetchingFacilities] = useState(isPatient);
+
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [isLoading, setIsLoading] = useState(false);
 
-  useEffect(() => {
-    if (!isPatient) return;
-
-    const fetchFacilities = async () => {
-      try {
-        const res = await axiosClient.get('/facilities');
-        const data = res.data?.facilities || res.data?.data || (Array.isArray(res.data) ? res.data : []);
-        setFacilities(data);
-      } catch (err) {
-        setFacilities([]); 
-      } finally {
-        setIsFetchingFacilities(false);
-      }
-    };
-    
-    fetchFacilities();
-  }, [isPatient]);
-
-  // Block Healthcare Worker signups
+  // Block healthcare workers from self-registering (per B2B2C architecture)
   if (!isPatient) {
     return (
       <div className="min-h-screen bg-mamacare-bg flex items-center justify-center p-4">
@@ -48,7 +41,10 @@ export default function SignUpPage() {
             <ShieldAlert size={32} />
           </div>
           <h2 className="text-2xl font-bold text-gray-800 mb-2">Registration Disabled</h2>
-          <p className="text-gray-500 mb-6">Healthcare workers are now onboarded directly by their Facility Administrator. Please contact your clinic admin to get your login credentials.</p>
+          <p className="text-gray-500 mb-6">
+            Healthcare workers are now onboarded directly by their Facility Administrator.
+            Please contact your clinic admin to get your login credentials.
+          </p>
           <Link to="/" className="w-full block bg-mamacare-dark text-white py-3 rounded-xl font-bold hover:bg-mamacare-dark/90">
             Return to Login
           </Link>
@@ -65,14 +61,12 @@ export default function SignUpPage() {
       setError('Passwords do not match.');
       return;
     }
-
-    if (!formData.facilityId) {
-      setError('Please select a healthcare facility.');
+    if (!formData.state || !formData.city) {
+      setError('Please provide your state and city.');
       return;
     }
 
     setIsLoading(true);
-
     try {
       await axiosClient.post('/auth/register', {
         fullName: formData.fullName,
@@ -80,15 +74,16 @@ export default function SignUpPage() {
         phone: formData.phone,
         password: formData.password,
         role: 'MOTHER',
-        facilityId: formData.facilityId
+        state: formData.state,
+        city: formData.city,
       });
-      
-      toast.success("Account created successfully! Please log in.");
+
+      toast.success('Account created successfully! Please log in.');
       navigate('/');
-      
     } catch (err: any) {
-      setError(err.response?.data?.message || 'Failed to create account.');
-      toast.error(err.response?.data?.message || 'Failed to create account.');
+      const msg = err.response?.data?.message || 'Failed to create account.';
+      setError(msg);
+      toast.error(msg);
     } finally {
       setIsLoading(false);
     }
@@ -107,48 +102,108 @@ export default function SignUpPage() {
         <div className="w-full lg:w-[55%] p-8 sm:p-12 lg:p-16 flex flex-col justify-center">
           <div className="mb-8">
             <h1 className="text-3xl font-bold text-gray-900 mb-2">Create Account</h1>
-            <p className="text-gray-500 text-sm">Register as a patient to book appointments.</p>
+            <p className="text-gray-500 text-sm">Register as a patient to book appointments near you.</p>
           </div>
 
           {error && <div className="mb-4 p-3 bg-red-50 text-red-700 text-sm rounded-lg">{error}</div>}
 
           <form onSubmit={handleSignUp} className="space-y-4">
-            <input type="text" placeholder="Full Name" value={formData.fullName} onChange={(e) => setFormData({...formData, fullName: e.target.value})} className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl" required />
-            <input type="email" placeholder="Email Address" value={formData.email} onChange={(e) => setFormData({...formData, email: e.target.value})} className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl" required />
-            <input type="text" placeholder="Phone Number" value={formData.phone} onChange={(e) => setFormData({...formData, phone: e.target.value})} className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl" required />
+            <input
+              type="text"
+              placeholder="Full Name"
+              value={formData.fullName}
+              onChange={(e) => setFormData({ ...formData, fullName: e.target.value })}
+              className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl"
+              required
+            />
+            <input
+              type="email"
+              placeholder="Email Address"
+              value={formData.email}
+              onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+              className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl"
+              required
+            />
+            <input
+              type="text"
+              placeholder="Phone Number"
+              value={formData.phone}
+              onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
+              className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl"
+              required
+            />
 
-            <div>
-              <select 
-                value={formData.facilityId} 
-                onChange={(e) => setFormData({...formData, facilityId: e.target.value})}
-                className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl"
-                required
-              >
-                <option value="">Select your local facility...</option>
-                {isFetchingFacilities ? (
-                  <option disabled>Loading...</option>
-                ) : facilities.map((f: any) => (
-                  <option key={f._id} value={f._id}>{f.name} ({f.address?.city || 'Unknown'})</option>
-                ))}
-              </select>
+            {/* Location — replaces the old facility dropdown */}
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-semibold text-gray-600 mb-1">State *</label>
+                <select
+                  value={formData.state}
+                  onChange={(e) => setFormData({ ...formData, state: e.target.value })}
+                  className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl"
+                  required
+                >
+                  <option value="">Select state...</option>
+                  {NIGERIAN_STATES.map((s) => (
+                    <option key={s} value={s}>{s}</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-gray-600 mb-1">City *</label>
+                <input
+                  type="text"
+                  placeholder="e.g. Ikeja"
+                  value={formData.city}
+                  onChange={(e) => setFormData({ ...formData, city: e.target.value })}
+                  className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl"
+                  required
+                />
+              </div>
             </div>
-            
+            <p className="text-xs text-gray-400 -mt-2">
+              We use this to show you healthcare facilities near you when you book.
+            </p>
+
             <div className="relative">
-              <input type={showPassword ? "text" : "password"} placeholder="Password" value={formData.password} onChange={(e) => setFormData({...formData, password: e.target.value})} className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl pr-12" required />
-              <button type="button" onClick={() => setShowPassword(!showPassword)} className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-400">
+              <input
+                type={showPassword ? 'text' : 'password'}
+                placeholder="Password (min 8 chars)"
+                value={formData.password}
+                onChange={(e) => setFormData({ ...formData, password: e.target.value })}
+                className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl pr-12"
+                required
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword(!showPassword)}
+                className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-400"
+              >
                 {showPassword ? <EyeOff size={20} /> : <Eye size={20} />}
               </button>
             </div>
 
-            <input type="password" placeholder="Confirm Password" value={formData.confirmPassword} onChange={(e) => setFormData({...formData, confirmPassword: e.target.value})} className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl" required />
+            <input
+              type="password"
+              placeholder="Confirm Password"
+              value={formData.confirmPassword}
+              onChange={(e) => setFormData({ ...formData, confirmPassword: e.target.value })}
+              className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl"
+              required
+            />
 
-            <button type="submit" disabled={isLoading} className="w-full bg-mamacare-dark text-white font-bold py-3.5 rounded-xl shadow-lg mt-4">
-              {isLoading ? <Loader2 className="animate-spin mx-auto" size={20} /> : 'Sign Up'}
+            <button
+              type="submit"
+              disabled={isLoading}
+              className="w-full bg-mamacare-dark text-white font-bold py-3.5 rounded-xl shadow-lg mt-4 disabled:opacity-70 flex items-center justify-center"
+            >
+              {isLoading ? <Loader2 className="animate-spin" size={20} /> : 'Sign Up'}
             </button>
           </form>
 
           <p className="mt-8 text-center text-sm text-gray-600">
-            Already have an account? <Link to="/" className="font-bold text-mamacare-dark hover:underline">Log in</Link>
+            Already have an account?{' '}
+            <Link to="/" className="font-bold text-mamacare-dark hover:underline">Log in</Link>
           </p>
         </div>
       </div>
