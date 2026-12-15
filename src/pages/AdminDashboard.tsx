@@ -230,22 +230,25 @@ export default function AdminDashboard() {
     });
   };
 
-
   // ---------- SEARCH FILTERS ----------
   const filteredFacilities = facilities.filter(
     (f) =>
       (f.name || '').toLowerCase().includes(searchQuery) ||
-      (f.address?.city || '').toLowerCase().includes(searchQuery)
+      (f.address?.city || '').toLowerCase().includes(searchQuery) ||
+      (f.address?.state || '').toLowerCase().includes(searchQuery)
   );
   const filteredWorkers = workers.filter(
     (w) =>
       (w.user?.fullName || '').toLowerCase().includes(searchQuery) ||
+      (w.user?.email || '').toLowerCase().includes(searchQuery) ||
       (w.professionalRole || '').toLowerCase().includes(searchQuery)
   );
   const filteredMothers = mothers.filter(
     (m) =>
       (m.fullName || '').toLowerCase().includes(searchQuery) ||
-      (m.email || '').toLowerCase().includes(searchQuery)
+      (m.email || '').toLowerCase().includes(searchQuery) ||
+      (m.city || '').toLowerCase().includes(searchQuery) ||
+      (m.state || '').toLowerCase().includes(searchQuery)
   );
 
   return (
@@ -375,7 +378,7 @@ export default function AdminDashboard() {
         </div>
       )}
 
-      {/* WORKERS TAB — read-only + edit/delete, NO "Register Worker" button */}
+      {/* WORKERS TAB */}
       {activeTab === 'workers' && (
         <div className="space-y-4">
           <div className="bg-blue-50 border border-blue-100 text-blue-700 px-4 py-3 rounded-lg text-sm flex items-start gap-2">
@@ -461,7 +464,7 @@ export default function AdminDashboard() {
         </div>
       )}
 
-      {/* PATIENTS TAB — read-only + assign facility, NO "Register Patient" button */}
+      {/* PATIENTS TAB */}
       {activeTab === 'patients' && (
         <div className="space-y-4">
           <div className="bg-blue-50 border border-blue-100 text-blue-700 px-4 py-3 rounded-lg text-sm flex items-start gap-2">
@@ -541,7 +544,7 @@ export default function AdminDashboard() {
         </div>
       )}
 
-      {/* FACILITY MODAL (with admin fields when creating) */}
+      {/* FACILITY MODAL */}
       {isFacilityModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
           <div

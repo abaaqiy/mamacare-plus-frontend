@@ -20,6 +20,7 @@ const SPECIALTY_OPTIONS = [
 
 export default function FacilityDashboard() {
   const location = useLocation();
+  const searchQuery = (new URLSearchParams(location.search).get('search') || '').toLowerCase();
 
   let initialTab: Tab = 'overview';
   if (location.pathname.includes('staff')) initialTab = 'staff';
@@ -67,12 +68,11 @@ export default function FacilityDashboard() {
     }
   };
 
-  // --- STAFF MANAGEMENT ---
+  // ---------- STAFF MANAGEMENT ----------
   const handleAddWorker = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsSubmitting(true);
     try {
-      // Send specialty only when role is DOCTOR
       const payload: any = {
         fullName: workerForm.fullName,
         email: workerForm.email,
@@ -130,7 +130,7 @@ export default function FacilityDashboard() {
     });
   };
 
-  // --- APPOINTMENTS ---
+  // ---------- APPOINTMENTS ----------
   const handleAssignDoctor = async (appointmentId: string, doctorId: string) => {
     if (!doctorId) return;
     try {
@@ -158,7 +158,6 @@ export default function FacilityDashboard() {
     );
   };
 
-  // Format doctor label for dropdown — includes specialty if present
   const formatDoctorOption = (w: any) => {
     const name = w.user?.fullName || 'Unknown';
     const role = w.professionalRole;
@@ -166,11 +165,39 @@ export default function FacilityDashboard() {
     return `${role === 'DOCTOR' ? 'Dr. ' : ''}${name}${spec}`;
   };
 
+  // ---------- SEARCH FILTERS ----------
+  const filteredWorkers = workers.filter(
+    (w) =>
+      (w.user?.fullName || '').toLowerCase().includes(searchQuery) ||
+      (w.user?.email || '').toLowerCase().includes(searchQuery) ||
+      (w.professionalRole || '').toLowerCase().includes(searchQuery) ||
+      (w.specialty || '').toLowerCase().includes(searchQuery)
+  );
+
+  const filteredAppointments = appointments.filter(
+    (apt) =>
+      (apt.mother?.fullName || '').toLowerCase().includes(searchQuery) ||
+      (apt.healthcareWorker?.user?.fullName || '').toLowerCase().includes(searchQuery) ||
+      (apt.reason || '').toLowerCase().includes(searchQuery)
+  );
+
   return (
     <div className="max-w-[1500px] mx-auto space-y-6">
       <div>
         <h1 className="text-xl md:text-2xl font-bold text-gray-800">Facility Admin Portal</h1>
       </div>
+
+      {searchQuery && activeTab !== 'overview' && (
+        <div className="bg-blue-50 text-blue-700 px-4 py-2 rounded-lg text-sm font-medium flex justify-between items-center">
+          <span>Showing results for "{searchQuery}"</span>
+          <button
+            onClick={() => window.history.replaceState({}, '', location.pathname)}
+            className="text-xs underline"
+          >
+            Clear
+          </button>
+        </div>
+      )}
 
       {activeTab === 'overview' && (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
@@ -218,7 +245,7 @@ export default function FacilityDashboard() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-50">
-                  {workers.map((w: any) => (
+                  {filteredWorkers.map((w: any) => (
                     <tr key={w._id} className="hover:bg-gray-50/50">
                       <td className="px-6 py-4">
                         <p className="font-semibold text-gray-800">{w.user?.fullName}</p>
@@ -256,8 +283,10 @@ export default function FacilityDashboard() {
                   ))}
                 </tbody>
               </table>
-              {workers.length === 0 && (
-                <div className="p-12 text-center text-gray-400 text-sm">No workers onboarded yet.</div>
+              {filteredWorkers.length === 0 && (
+                <div className="p-12 text-center text-gray-400 text-sm">
+                  {searchQuery ? 'No workers match your search.' : 'No workers onboarded yet.'}
+                </div>
               )}
             </div>
           </div>
@@ -277,7 +306,7 @@ export default function FacilityDashboard() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-50">
-                {appointments.map((apt: any) => (
+                {filteredAppointments.map((apt: any) => (
                   <tr key={apt._id} className="hover:bg-gray-50/50">
                     <td className="px-6 py-4 font-medium text-gray-800">
                       {apt.mother?.fullName || 'Unknown'}
@@ -315,8 +344,10 @@ export default function FacilityDashboard() {
                 ))}
               </tbody>
             </table>
-            {appointments.length === 0 && (
-              <div className="p-12 text-center text-gray-400 text-sm">No appointments booked yet.</div>
+            {filteredAppointments.length === 0 && (
+              <div className="p-12 text-center text-gray-400 text-sm">
+                {searchQuery ? 'No appointments match your search.' : 'No appointments booked yet.'}
+              </div>
             )}
           </div>
         </div>
@@ -372,7 +403,6 @@ export default function FacilityDashboard() {
                 className="w-full px-4 py-2 border rounded-lg"
                 required
               />
-
               <div>
                 <label className="block text-xs font-medium text-gray-600 mb-1">
                   Professional Role
@@ -384,7 +414,6 @@ export default function FacilityDashboard() {
                     setWorkerForm({
                       ...workerForm,
                       professionalRole: newRole,
-                      // Clear specialty if switching away from DOCTOR
                       specialty: newRole === 'DOCTOR' ? workerForm.specialty : '',
                     });
                   }}
@@ -397,7 +426,6 @@ export default function FacilityDashboard() {
                 </select>
               </div>
 
-              {/* Specialty — only shown for DOCTOR */}
               {workerForm.professionalRole === 'DOCTOR' && (
                 <div>
                   <label className="block text-xs font-medium text-gray-600 mb-1">
