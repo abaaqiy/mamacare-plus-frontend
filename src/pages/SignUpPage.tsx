@@ -1,9 +1,11 @@
 import { useState, useEffect } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
-import { Eye, EyeOff, Loader2, ShieldAlert } from 'lucide-react';
+import { Loader2, ShieldAlert } from 'lucide-react';
 import { toast } from 'sonner';
 import logo from '../assets/mamacare-logo.png';
 import axiosClient from '../api/axiosClient';
+import PasswordInput from '../components/PasswordInput';
+import { validatePassword } from '../utils/passwordPolicy';
 
 const NIGERIAN_STATES = [
   'Abia', 'Adamawa', 'Akwa Ibom', 'Anambra', 'Bauchi', 'Bayelsa', 'Benue',
@@ -30,11 +32,10 @@ export default function SignUpPage() {
 
   const [citySuggestions, setCitySuggestions] = useState<string[]>([]);
   const [isFetchingCities, setIsFetchingCities] = useState(false);
-  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [isLoading, setIsLoading] = useState(false);
 
-  // Block worker self-registration (per B2B2C architecture)
+  // Block worker self-registration
   if (!isPatient) {
     return (
       <div className="min-h-screen bg-mamacare-bg flex items-center justify-center p-4">
@@ -94,6 +95,16 @@ export default function SignUpPage() {
     }
     if (!formData.state || !formData.city) {
       setError('Please provide your state and city.');
+      return;
+    }
+
+    // Enforce password policy client-side too
+    const policyResult = validatePassword(formData.password, {
+      email: formData.email,
+      fullName: formData.fullName,
+    });
+    if (!policyResult.valid) {
+      setError(policyResult.message);
       return;
     }
 
@@ -180,7 +191,7 @@ export default function SignUpPage() {
               required
             />
 
-            {/* Location — state dropdown + city with suggestions */}
+            {/* Location */}
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="block text-xs font-semibold text-gray-600 mb-1">
@@ -226,36 +237,34 @@ export default function SignUpPage() {
               We use this to show you healthcare facilities near you when you book.
             </p>
 
-            <div className="relative">
-              <input
-                type={showPassword ? 'text' : 'password'}
-                placeholder="Password (min 8 chars)"
+            {/* Password with policy checklist */}
+            <div>
+              <label className="block text-xs font-semibold text-gray-600 mb-1">
+                Password *
+              </label>
+              <PasswordInput
                 value={formData.password}
-                onChange={(e) =>
-                  setFormData({ ...formData, password: e.target.value })
-                }
-                className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl pr-12"
-                required
+                onChange={(v) => setFormData({ ...formData, password: v })}
+                context={{ email: formData.email, fullName: formData.fullName }}
+                placeholder="Password"
               />
-              <button
-                type="button"
-                onClick={() => setShowPassword(!showPassword)}
-                className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-400"
-              >
-                {showPassword ? <EyeOff size={20} /> : <Eye size={20} />}
-              </button>
             </div>
 
-            <input
-              type="password"
-              placeholder="Confirm Password"
-              value={formData.confirmPassword}
-              onChange={(e) =>
-                setFormData({ ...formData, confirmPassword: e.target.value })
-              }
-              className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl"
-              required
-            />
+            <div>
+              <label className="block text-xs font-semibold text-gray-600 mb-1">
+                Confirm Password *
+              </label>
+              <input
+                type="password"
+                placeholder="Confirm password"
+                value={formData.confirmPassword}
+                onChange={(e) =>
+                  setFormData({ ...formData, confirmPassword: e.target.value })
+                }
+                className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl"
+                required
+              />
+            </div>
 
             <button
               type="submit"

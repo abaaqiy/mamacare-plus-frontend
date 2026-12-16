@@ -1,5 +1,7 @@
 import { Routes, Route, Navigate } from 'react-router-dom';
 import { Toaster } from 'sonner';
+import ForgotPasswordPage from './pages/ForgotPasswordPage';
+import ResetPasswordPage from './pages/ResetPasswordPage';
 
 // Layouts
 import PatientLayout from './layouts/PatientLayout';
@@ -30,6 +32,8 @@ import FollowUpPage from './pages/FollowUpPage';
 import AdminDashboard from './pages/AdminDashboard';
 import AdminAppointments from './pages/AdminAppointments';
 import FacilityDashboard from './pages/FacilityDashboard';
+
+<><Route path="/forgot-password" element={<ForgotPasswordPage />} /><Route path="/reset-password" element={<ResetPasswordPage />} /></>
 
 function App() {
   return (

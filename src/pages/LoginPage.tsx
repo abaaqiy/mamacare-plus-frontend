@@ -18,23 +18,12 @@ export default function LoginPage() {
 
     try {
       const res = await axiosClient.post('/auth/login', formData);
-
-      // New flow: login sends an OTP instead of a token
-      if (res.data.requiresVerification) {
-        sessionStorage.setItem('otp_email', res.data.email);
-        sessionStorage.setItem('otp_purpose', 'LOGIN');
-        toast.success('A 6-digit login code has been sent to your email.');
-        navigate('/verify-otp', {
-          state: { email: res.data.email, purpose: 'LOGIN' },
-        });
-        return;
-      }
-
-      // Defensive fallback: if backend ever returns token directly
       const { token, user } = res.data;
+
       localStorage.setItem('mamacare_token', token);
       localStorage.setItem('mamacare_user', JSON.stringify(user));
       connectSocket();
+
       toast.success(`Welcome back, ${user.fullName.split(' ')[0]}!`);
 
       switch (user.role) {
@@ -97,9 +86,15 @@ export default function LoginPage() {
             </div>
 
             <div>
-              <label className="block text-sm font-semibold text-gray-700 mb-1.5">
-                Password
-              </label>
+              <div className="flex justify-between items-center mb-1.5">
+                <label className="block text-sm font-semibold text-gray-700">Password</label>
+                <Link
+                  to="/forgot-password"
+                  className="text-xs font-semibold text-mamacare-dark hover:underline"
+                >
+                  Forgot password?
+                </Link>
+              </div>
               <div className="relative">
                 <input
                   type={showPassword ? 'text' : 'password'}
