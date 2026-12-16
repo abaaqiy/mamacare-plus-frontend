@@ -1,21 +1,21 @@
 import { Routes, Route, Navigate } from 'react-router-dom';
 import { Toaster } from 'sonner';
-import ForgotPasswordPage from './pages/ForgotPasswordPage';
-import ResetPasswordPage from './pages/ResetPasswordPage';
 
 // Layouts
 import PatientLayout from './layouts/PatientLayout';
 import DashboardLayout from './layouts/DashboardLayout';
 import ProtectedRoute from './components/ProtectedRoute';
-import VerifyOtpPage from './pages/VerifyOtpPage';
 
 // Public Pages
 import LoginPage from './pages/LoginPage';
 import SignUpPage from './pages/SignUpPage';
+import VerifyOtpPage from './pages/VerifyOtpPage';
+import ForgotPasswordPage from './pages/ForgotPasswordPage';
+import ResetPasswordPage from './pages/ResetPasswordPage';
 
 // Patient Pages
 import PatientDashboard from './pages/patient/PatientDashboard';
-import BookAppointment from './pages/BookAppointment'; 
+import BookAppointment from './pages/BookAppointment';
 import PatientMessages from './pages/patient/PatientMessages';
 import PatientProfile from './pages/patient/PatientProfile';
 import HealthRecords from './pages/patient/HealthRecords';
@@ -33,8 +33,6 @@ import AdminDashboard from './pages/AdminDashboard';
 import AdminAppointments from './pages/AdminAppointments';
 import FacilityDashboard from './pages/FacilityDashboard';
 
-<><Route path="/forgot-password" element={<ForgotPasswordPage />} /><Route path="/reset-password" element={<ResetPasswordPage />} /></>
-
 function App() {
   return (
     <>
@@ -45,10 +43,12 @@ function App() {
         <Route path="/patient/signup" element={<SignUpPage />} />
         <Route path="/doctor/signup" element={<SignUpPage />} />
         <Route path="/verify-otp" element={<VerifyOtpPage />} />
+        <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+        <Route path="/reset-password" element={<ResetPasswordPage />} />
 
         {/* Patient Routes */}
-        <Route 
-          path="/patient" 
+        <Route
+          path="/patient"
           element={
             <ProtectedRoute allowedRoles={['MOTHER']}>
               <PatientLayout />
@@ -65,8 +65,8 @@ function App() {
         </Route>
 
         {/* Doctor Routes */}
-        <Route 
-          path="/doctor" 
+        <Route
+          path="/doctor"
           element={
             <ProtectedRoute allowedRoles={['HEALTH_WORKER']}>
               <DashboardLayout />
@@ -83,8 +83,8 @@ function App() {
         </Route>
 
         {/* Facility Admin Routes */}
-        <Route 
-          path="/facility" 
+        <Route
+          path="/facility"
           element={
             <ProtectedRoute allowedRoles={['FACILITY_ADMIN']}>
               <DashboardLayout />
@@ -97,8 +97,8 @@ function App() {
         </Route>
 
         {/* Platform Admin Routes */}
-        <Route 
-          path="/admin" 
+        <Route
+          path="/admin"
           element={
             <ProtectedRoute allowedRoles={['ADMIN']}>
               <DashboardLayout />
