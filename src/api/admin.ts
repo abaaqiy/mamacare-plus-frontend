@@ -3,8 +3,9 @@ import axiosClient from './axiosClient';
 // ==========================================
 // FACILITIES
 // ==========================================
-export const getFacilities = async () => {
-  const response = await axiosClient.get('/facilities');
+export const getFacilities = async (includeInactive = false) => {
+  const params = includeInactive ? '?includeInactive=true' : '';
+  const response = await axiosClient.get(`/facilities${params}`);
   return response.data;
 };
 
@@ -45,6 +46,7 @@ export const updateWorker = async (
     availabilityStatus?: string;
     fullName?: string;
     phone?: string;
+    specialty?: string;
   }
 ) => {
   const response = await axiosClient.patch(`/healthcare-workers/${id}`, data);
@@ -77,38 +79,6 @@ export const registerPatient = async (data: any) => {
 export const deleteMother = async (id: string) => {
   const response = await axiosClient.delete(`/auth/mothers/${id}`);
   return response.data;
-};
-
-// ==========================================
-// COMPOSITE: Register User + Onboard as Worker
-// ==========================================
-export const registerAndOnboardWorker = async (data: {
-  fullName: string;
-  email: string;
-  phone: string;
-  password: string;
-  facilityId: string;
-  professionalRole: string;
-}) => {
-  // 1. Create the User account (role = HEALTH_WORKER, no facility yet)
-  const userResponse = await axiosClient.post('/auth/register', {
-    fullName: data.fullName,
-    email: data.email,
-    phone: data.phone,
-    password: data.password,
-    role: 'HEALTH_WORKER',
-  });
-
-  const userId = userResponse.data.user.id;
-
-  // 2. Create the HealthcareWorker profile linked to the chosen facility
-  const workerResponse = await axiosClient.post('/healthcare-workers', {
-    userId,
-    facilityId: data.facilityId,
-    professionalRole: data.professionalRole,
-  });
-
-  return workerResponse.data;
 };
 
 // ==========================================

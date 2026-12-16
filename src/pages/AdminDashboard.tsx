@@ -69,7 +69,7 @@ export default function AdminDashboard() {
     setIsLoading(true);
     try {
       const results = await Promise.allSettled([
-        getFacilities(),
+        getFacilities(true),   // <-- includeInactive=true so admin sees all
         getHealthcareWorkers(),
         getAllMothers(),
       ]);
@@ -255,9 +255,7 @@ export default function AdminDashboard() {
     <div className="max-w-[1500px] mx-auto space-y-6">
       <div>
         <h1 className="text-xl md:text-2xl font-bold text-gray-800">Admin Dashboard</h1>
-        <p className="text-sm text-gray-500 mt-1">
-          Manage facilities, staff, and patients.
-        </p>
+        <p className="text-sm text-gray-500 mt-1">Manage facilities, staff, and patients.</p>
       </div>
 
       {searchQuery && activeTab !== 'overview' && (
@@ -331,6 +329,7 @@ export default function AdminDashboard() {
                       <th className="px-4 md:px-6 py-4 font-medium">Type</th>
                       <th className="px-4 md:px-6 py-4 font-medium">Location</th>
                       <th className="px-4 md:px-6 py-4 font-medium">Phone</th>
+                      <th className="px-4 md:px-6 py-4 font-medium">Status</th>
                       <th className="px-4 md:px-6 py-4 font-medium text-right">Actions</th>
                     </tr>
                   </thead>
@@ -347,6 +346,15 @@ export default function AdminDashboard() {
                           {f.address?.city}, {f.address?.state}
                         </td>
                         <td className="px-4 md:px-6 py-4 text-gray-600">{f.phone}</td>
+                        <td className="px-4 md:px-6 py-4">
+                          {f.isActive ? (
+                            <span className="inline-flex items-center gap-1 text-green-600 font-medium text-xs whitespace-nowrap">
+                              <CheckCircle2 size={14} /> Active
+                            </span>
+                          ) : (
+                            <span className="text-red-500 font-medium text-xs">Deactivated</span>
+                          )}
+                        </td>
                         <td className="px-4 md:px-6 py-4 text-right whitespace-nowrap">
                           <div className="flex justify-end gap-2">
                             <button
@@ -506,9 +514,7 @@ export default function AdminDashboard() {
                           {m.email}
                         </td>
                         <td className="px-4 md:px-6 py-4 text-gray-600 text-xs">
-                          {m.city && m.state
-                            ? `${m.city}, ${m.state}`
-                            : '—'}
+                          {m.city && m.state ? `${m.city}, ${m.state}` : '—'}
                         </td>
                         <td className="px-4 md:px-6 py-4">
                           {m.facility ? (
