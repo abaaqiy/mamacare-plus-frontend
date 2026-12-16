@@ -8,7 +8,7 @@ import { connectSocket } from '../api/socket';
 
 export default function LoginPage() {
   const navigate = useNavigate();
-  const [formData, setFormData] = useState({ email: '', password: '' });
+  const [formData, setFormData] = useState({ identifier: '', password: '' });
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
 
@@ -27,23 +27,14 @@ export default function LoginPage() {
       toast.success(`Welcome back, ${user.fullName.split(' ')[0]}!`);
 
       switch (user.role) {
-        case 'MOTHER':
-          navigate('/patient/dashboard');
-          break;
-        case 'HEALTH_WORKER':
-          navigate('/doctor/dashboard');
-          break;
-        case 'FACILITY_ADMIN':
-          navigate('/facility');
-          break;
-        case 'ADMIN':
-          navigate('/admin');
-          break;
-        default:
-          navigate('/');
+        case 'MOTHER': navigate('/patient/dashboard'); break;
+        case 'HEALTH_WORKER': navigate('/doctor/dashboard'); break;
+        case 'FACILITY_ADMIN': navigate('/facility'); break;
+        case 'ADMIN': navigate('/admin'); break;
+        default: navigate('/');
       }
     } catch (err: any) {
-      toast.error(err.response?.data?.message || 'Invalid email or password');
+      toast.error(err.response?.data?.message || 'Invalid credentials');
     } finally {
       setIsLoading(false);
     }
@@ -52,7 +43,6 @@ export default function LoginPage() {
   return (
     <div className="min-h-screen bg-mamacare-bg flex items-center justify-center p-4 sm:p-8">
       <div className="flex flex-col lg:flex-row bg-white rounded-3xl shadow-[0_20px_50px_rgba(0,0,0,0.1)] w-full max-w-[1000px] overflow-hidden">
-        {/* Left branding */}
         <div className="hidden lg:flex lg:w-[45%] bg-gradient-to-br from-mamacare-dark to-[#005548] p-12 flex-col items-center justify-center">
           <div className="bg-white/95 p-8 rounded-full shadow-2xl mb-8">
             <img src={logo} alt="MamaCare+" className="w-32 h-32 object-contain" />
@@ -63,7 +53,6 @@ export default function LoginPage() {
           </p>
         </div>
 
-        {/* Right form */}
         <div className="w-full lg:w-[55%] p-8 sm:p-12 lg:p-16 flex flex-col justify-center">
           <div className="mb-8">
             <h1 className="text-3xl font-bold text-gray-900 mb-2">Welcome Back</h1>
@@ -73,13 +62,13 @@ export default function LoginPage() {
           <form onSubmit={handleLogin} className="space-y-5">
             <div>
               <label className="block text-sm font-semibold text-gray-700 mb-1.5">
-                Email Address
+                Email or Phone
               </label>
               <input
-                type="email"
-                placeholder="name@example.com"
-                value={formData.email}
-                onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+                type="text"
+                placeholder="name@example.com or phone number"
+                value={formData.identifier}
+                onChange={(e) => setFormData({ ...formData, identifier: e.target.value })}
                 className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-mamacare-dark"
                 required
               />

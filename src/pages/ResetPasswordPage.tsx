@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useNavigate, useLocation, Link } from 'react-router-dom';
-import { Loader2, ShieldCheck, KeyRound } from 'lucide-react';
+import { Loader2, ShieldCheck, Mail, Phone } from 'lucide-react';
 import { toast } from 'sonner';
 import logo from '../assets/mamacare-logo.png';
 import axiosClient from '../api/axiosClient';
@@ -11,22 +11,28 @@ export default function ResetPasswordPage() {
   const navigate = useNavigate();
   const location = useLocation();
 
-  const [email, setEmail] = useState('');
+  const [identifier, setIdentifier] = useState('');
+  const [channel, setChannel] = useState<'EMAIL' | 'PHONE'>('EMAIL');
   const [otp, setOtp] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState('');
 
   useEffect(() => {
-    const stateEmail = (location.state as any)?.email;
-    const stored = sessionStorage.getItem('reset_email');
-    const resolved = stateEmail || stored || '';
-    if (!resolved) {
+    const stateData = (location.state as any) || {};
+    const storedId = sessionStorage.getItem('reset_identifier');
+    const storedChannel = sessionStorage.getItem('reset_channel') as 'EMAIL' | 'PHONE' | null;
+
+    const resolvedId = stateData.identifier || storedId || '';
+    if (!resolvedId) {
       toast.error('No reset session found. Please start over.');
       navigate('/forgot-password', { replace: true });
       return;
     }
-    setEmail(resolved);
+
+    const resolvedChannel = stateData.channel || storedChannel || (resolvedId.includes('@') ? 'EMAIL' : 'PHONE');
+    setIdentifier(resolvedId);
+    setChannel(resolvedChannel);
   }, [location.state, navigate]);
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -37,7 +43,10 @@ export default function ResetPasswordPage() {
       setError('Please enter the 6-digit code.');
       return;
     }
-    const policyResult = validatePassword(newPassword, { email });
+
+    const policyResult = validatePassword(newPassword, {
+      email: channel === 'EMAIL' ? identifier : undefined,
+    });
     if (!policyResult.valid) {
       setError(policyResult.message);
       return;
@@ -45,8 +54,9 @@ export default function ResetPasswordPage() {
 
     setIsSubmitting(true);
     try {
-      await axiosClient.post('/auth/reset-password', { email, otp, newPassword });
-      sessionStorage.removeItem('reset_email');
+      await axiosClient.post('/auth/reset-password', { identifier, otp, newPassword });
+      sessionStorage.removeItem('reset_identifier');
+      sessionStorage.removeItem('reset_channel');
       toast.success('Password reset successful. Please log in.');
       navigate('/');
     } catch (err: any) {
@@ -64,11 +74,12 @@ export default function ResetPasswordPage() {
         <div className="flex flex-col items-center mb-6">
           <img src={logo} alt="MamaCare+" className="h-16 mb-4" />
           <div className="w-14 h-14 bg-mamacare-dark/10 text-mamacare-dark rounded-full flex items-center justify-center mb-3">
-            <KeyRound size={26} />
+            {channel === 'EMAIL' ? <Mail size={26} /> : <Phone size={26} />}
           </div>
           <h1 className="text-2xl font-bold text-gray-900">Reset your password</h1>
           <p className="text-sm text-gray-500 text-center mt-1">
-            Enter the code sent to <strong>{email}</strong> and choose a new password.
+            Enter the code sent to{' '}
+            <strong>{channel === 'EMAIL' ? identifier : identifier}</strong> and choose a new password.
           </p>
         </div>
 
@@ -97,7 +108,7 @@ export default function ResetPasswordPage() {
             <PasswordInput
               value={newPassword}
               onChange={setNewPassword}
-              context={{ email }}
+              context={{ email: channel === 'EMAIL' ? identifier : undefined }}
               placeholder="New password"
             />
           </div>
