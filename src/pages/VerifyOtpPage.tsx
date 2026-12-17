@@ -1,19 +1,15 @@
 import { useState, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { Loader2, ShieldCheck, Mail, Phone } from 'lucide-react';
+import { Loader2, ShieldCheck, Mail } from 'lucide-react';
 import { toast } from 'sonner';
 import logo from '../assets/mamacare-logo.png';
 import axiosClient from '../api/axiosClient';
-
-type Channel = 'EMAIL' | 'PHONE';
 
 export default function VerifyOtpPage() {
   const navigate = useNavigate();
   const location = useLocation();
 
   const [email, setEmail] = useState('');
-  const [phone, setPhone] = useState('');
-  const [channel, setChannel] = useState<Channel>('EMAIL');
   const [otp, setOtp] = useState('');
   const [isVerifying, setIsVerifying] = useState(false);
   const [isResending, setIsResending] = useState(false);
@@ -27,15 +23,13 @@ export default function VerifyOtpPage() {
       navigate('/', { replace: true });
       return;
     }
-
     const resolvedEmail = stateData.email || sessionStorage.getItem('otp_email') || '';
-    const resolvedPhone = stateData.phone || sessionStorage.getItem('otp_phone') || '';
-    const resolvedChannel =
-      stateData.channel || sessionStorage.getItem('otp_channel') || 'EMAIL';
-
+    if (!resolvedEmail) {
+      toast.error('No pending signup found.');
+      navigate('/patient/signup', { replace: true });
+      return;
+    }
     setEmail(resolvedEmail);
-    setPhone(resolvedPhone);
-    setChannel(resolvedChannel);
   }, [location.state, navigate]);
 
   const handleVerify = async (e: React.FormEvent) => {
@@ -48,19 +42,11 @@ export default function VerifyOtpPage() {
 
     setIsVerifying(true);
     try {
-      const body =
-        channel === 'EMAIL'
-          ? { email, otp }
-          : { phone, otp };
-      await axiosClient.post('/auth/verify-signup', body);
-
+      await axiosClient.post('/auth/verify-signup', { email, otp });
       sessionStorage.removeItem('otp_email');
-      sessionStorage.removeItem('otp_phone');
       sessionStorage.removeItem('otp_purpose');
-      sessionStorage.removeItem('otp_channel');
       sessionStorage.removeItem('otp_signup_payload');
-
-      toast.success('Account created! You can now log in.');
+      toast.success('Email verified! You can now log in.');
       navigate('/');
     } catch (err: any) {
       const msg = err.response?.data?.message || 'Verification failed.';
@@ -79,12 +65,8 @@ export default function VerifyOtpPage() {
         toast.error('Please sign up again to resend the code.');
         return;
       }
-      const res = await axiosClient.post('/auth/register', JSON.parse(payload));
-      toast.success(
-        res.data.channel === 'EMAIL'
-          ? 'New code sent to your email.'
-          : 'New code sent to your phone.'
-      );
+      await axiosClient.post('/auth/register', JSON.parse(payload));
+      toast.success('A new code has been sent.');
     } catch (err: any) {
       toast.error(err.response?.data?.message || 'Failed to resend code.');
     } finally {
@@ -98,12 +80,11 @@ export default function VerifyOtpPage() {
         <div className="flex flex-col items-center mb-6">
           <img src={logo} alt="MamaCare+" className="h-16 mb-4" />
           <div className="w-14 h-14 bg-mamacare-dark/10 text-mamacare-dark rounded-full flex items-center justify-center mb-3">
-            {channel === 'EMAIL' ? <Mail size={26} /> : <Phone size={26} />}
+            <Mail size={26} />
           </div>
-          <h1 className="text-2xl font-bold text-gray-900">Verify your {channel === 'EMAIL' ? 'email' : 'phone'}</h1>
+          <h1 className="text-2xl font-bold text-gray-900">Verify your email</h1>
           <p className="text-sm text-gray-500 text-center mt-1">
-            We sent a 6-digit code to{' '}
-            <strong>{channel === 'EMAIL' ? email : phone}</strong>
+            We sent a 6-digit code to <strong>{email}</strong>
           </p>
         </div>
 
@@ -113,9 +94,7 @@ export default function VerifyOtpPage() {
 
         <form onSubmit={handleVerify} className="space-y-4">
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">
-              Verification code
-            </label>
+            <label className="block text-sm font-medium text-gray-700 mb-2">Verification code</label>
             <input
               type="text"
               inputMode="numeric"
@@ -135,7 +114,7 @@ export default function VerifyOtpPage() {
             className="w-full bg-mamacare-dark text-white font-bold py-3 rounded-xl flex items-center justify-center gap-2 disabled:opacity-50"
           >
             {isVerifying ? <Loader2 className="animate-spin" size={18} /> : <ShieldCheck size={18} />}
-            {isVerifying ? 'Verifying...' : 'Verify & Create Account'}
+            {isVerifying ? 'Verifying...' : 'Verify Email'}
           </button>
         </form>
 
@@ -152,7 +131,7 @@ export default function VerifyOtpPage() {
         </div>
 
         <p className="mt-4 text-center text-xs text-gray-400">
-          Wrong details?{' '}
+          Wrong email?{' '}
           <a href="/patient/signup" className="text-mamacare-dark underline">
             Start over
           </a>

@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
-import { Loader2, ShieldAlert, Mail, Phone } from 'lucide-react';
+import { Loader2, ShieldAlert } from 'lucide-react';
 import { toast } from 'sonner';
 import logo from '../assets/mamacare-logo.png';
 import axiosClient from '../api/axiosClient';
@@ -29,7 +29,6 @@ export default function SignUpPage() {
     state: '',
     city: '',
   });
-  const [channel, setChannel] = useState<'EMAIL' | 'PHONE'>('EMAIL');
 
   const [citySuggestions, setCitySuggestions] = useState<string[]>([]);
   const [isFetchingCities, setIsFetchingCities] = useState(false);
@@ -83,10 +82,6 @@ export default function SignUpPage() {
     e.preventDefault();
     setError('');
 
-    if (!formData.email.trim() || !formData.phone.trim()) {
-      setError('Please provide both email and phone number.');
-      return;
-    }
     if (formData.password !== formData.confirmPassword) {
       setError('Passwords do not match.');
       return;
@@ -107,38 +102,25 @@ export default function SignUpPage() {
 
     setIsLoading(true);
     try {
-      const payload = {
+      const payload: any = {
         fullName: formData.fullName,
         email: formData.email.trim(),
-        phone: formData.phone.trim(),
         password: formData.password,
         role: 'MOTHER',
         state: formData.state,
         city: formData.city,
-        channel,
       };
+      if (formData.phone.trim()) payload.phone = formData.phone.trim();
 
       const res = await axiosClient.post('/auth/register', payload);
 
       sessionStorage.setItem('otp_email', res.data.email);
-      sessionStorage.setItem('otp_phone', res.data.phone);
       sessionStorage.setItem('otp_purpose', 'SIGNUP');
-      sessionStorage.setItem('otp_channel', res.data.channel);
       sessionStorage.setItem('otp_signup_payload', JSON.stringify(payload));
 
-      toast.success(
-        res.data.channel === 'EMAIL'
-          ? 'Verification code sent to your email.'
-          : 'Verification code sent to your phone.'
-      );
-
+      toast.success('Verification code sent to your email.');
       navigate('/verify-otp', {
-        state: {
-          email: res.data.email,
-          phone: res.data.phone,
-          channel: res.data.channel,
-          purpose: 'SIGNUP',
-        },
+        state: { email: res.data.email, purpose: 'SIGNUP' },
       });
     } catch (err: any) {
       const msg = err.response?.data?.message || 'Failed to create account.';
@@ -162,9 +144,7 @@ export default function SignUpPage() {
         <div className="w-full lg:w-[55%] p-8 sm:p-12 lg:p-16 flex flex-col justify-center">
           <div className="mb-8">
             <h1 className="text-3xl font-bold text-gray-900 mb-2">Create Account</h1>
-            <p className="text-gray-500 text-sm">
-              Register as a patient to book appointments near you.
-            </p>
+            <p className="text-gray-500 text-sm">Register as a patient to book appointments near you.</p>
           </div>
 
           {error && (
@@ -188,50 +168,19 @@ export default function SignUpPage() {
               className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl"
               required
             />
-            <input
-              type="tel"
-              placeholder="Phone Number"
-              value={formData.phone}
-              onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
-              className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl"
-              required
-            />
-
-            {/* Verification channel choice */}
             <div>
-              <label className="block text-xs font-semibold text-gray-600 mb-2">
-                How would you like to receive your verification code? *
-              </label>
-              <div className="grid grid-cols-2 gap-3">
-                <button
-                  type="button"
-                  onClick={() => setChannel('EMAIL')}
-                  className={`flex items-center justify-center gap-2 py-3 rounded-xl font-medium text-sm border-2 transition-all ${
-                    channel === 'EMAIL'
-                      ? 'border-mamacare-dark bg-mamacare-dark/5 text-mamacare-dark'
-                      : 'border-gray-200 bg-gray-50 text-gray-600 hover:border-gray-300'
-                  }`}
-                >
-                  <Mail size={16} /> Email
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setChannel('PHONE')}
-                  className={`flex items-center justify-center gap-2 py-3 rounded-xl font-medium text-sm border-2 transition-all ${
-                    channel === 'PHONE'
-                      ? 'border-mamacare-dark bg-mamacare-dark/5 text-mamacare-dark'
-                      : 'border-gray-200 bg-gray-50 text-gray-600 hover:border-gray-300'
-                  }`}
-                >
-                  <Phone size={16} /> Phone (SMS)
-                </button>
-              </div>
+              <input
+                type="tel"
+                placeholder="Phone Number (optional — for reminders)"
+                value={formData.phone}
+                onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
+                className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl"
+              />
               <p className="text-xs text-gray-400 mt-1">
-                We'll send a 6-digit code to the option you choose.
+                Optional. Used for appointment reminders and WhatsApp contact — never for verification.
               </p>
             </div>
 
-            {/* Location */}
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="block text-xs font-semibold text-gray-600 mb-1">State *</label>
