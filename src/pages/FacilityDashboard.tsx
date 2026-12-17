@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
-import { Users, Calendar, Plus, CheckCircle2, X, UserMinus, ShieldCheck } from 'lucide-react';
+import { Users, Calendar, Plus, CheckCircle2, X, UserMinus, ShieldCheck, Clock } from 'lucide-react';
 import { toast } from 'sonner';
 import axiosClient from '../api/axiosClient';
 
@@ -17,6 +17,60 @@ const SPECIALTY_OPTIONS = [
   'Maternal-Fetal Medicine',
   'Other',
 ];
+
+const DAYS = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
+
+// Check if a worker is available on a given date (mirrors backend logic)
+const checkAvailability = (worker: any, scheduledAt: string | Date): { available: boolean; reason?: string } => {
+  if (worker.availabilityStatus === 'UNAVAILABLE') {
+    return { available: false, reason: 'Status is UNAVAILABLE' };
+  }
+
+  const date = new Date(scheduledAt);
+  const dayName = date.toLocaleDateString('en-US', { weekday: 'long' }).toLowerCase();
+  const daySchedule = worker.workingHours?.[dayName];
+
+  if (!daySchedule) {
+    return { available: false, reason: `No schedule for ${dayName}` };
+  }
+  if (!daySchedule.isAvailable) {
+    return { available: false, reason: `Not available on ${dayName}s` };
+  }
+
+  const toMinutes = (hhmm: string) => {
+    const [h, m] = hhmm.split(':').map(Number);
+    return h * 60 + m;
+  };
+  const apptMinutes = date.getHours() * 60 + date.getMinutes();
+  const start = toMinutes(daySchedule.start);
+  const end = toMinutes(daySchedule.end);
+
+  if (apptMinutes < start || apptMinutes >= end) {
+    return { available: false, reason: `Works ${daySchedule.start}–${daySchedule.end} on ${dayName}s` };
+  }
+
+  return { available: true };
+};
+
+const getAvailabilitySummary = (worker: any) => {
+  if (worker.availabilityStatus === 'UNAVAILABLE') {
+    return <span className="text-xs font-medium text-red-600">Unavailable</span>;
+  }
+  const activeDays = DAYS.filter((d) => worker.workingHours?.[d]?.isAvailable);
+  if (activeDays.length === 0) {
+    return <span className="text-xs font-medium text-orange-600">No hours set</span>;
+  }
+  return (
+    <span className="text-xs text-gray-600">
+      {activeDays.length} day{activeDays.length > 1 ? 's' : ''}/week:{' '}
+      <span className="text-gray-500">{activeDays.map((d) => d.slice(0, 3)).join(', ')}</span>
+    </span>
+  );
+};
+
+const getAppointmentDay = (scheduledAt: string | Date) => {
+  return new Date(scheduledAt).toLocaleDateString('en-US', { weekday: 'long' }).toLowerCase();
+};
 
 export default function FacilityDashboard() {
   const location = useLocation();
@@ -68,7 +122,7 @@ export default function FacilityDashboard() {
     }
   };
 
-  // ---------- STAFF MANAGEMENT ----------
+  // ---- STAFF ----
   const handleAddWorker = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsSubmitting(true);
@@ -130,15 +184,26 @@ export default function FacilityDashboard() {
     });
   };
 
-  // ---------- APPOINTMENTS ----------
+  // ---- APPOINTMENTS ----
   const handleAssignDoctor = async (appointmentId: string, doctorId: string) => {
     if (!doctorId) return;
+
+    const apt = appointments.find((a) => a._id === appointmentId);
+    const worker = workers.find((w) => w._id === doctorId);
+    if (apt && worker) {
+      const avail = checkAvailability(worker, apt.scheduledAt);
+      if (!avail.available) {
+        toast.error(`Cannot assign: ${avail.reason}`);
+        return;
+      }
+    }
+
     try {
       await axiosClient.patch('/facilities/appointments/assign', { appointmentId, doctorId });
       toast.success('Doctor assigned successfully');
       fetchFacilityData();
-    } catch {
-      toast.error('Failed to assign doctor');
+    } catch (error: any) {
+      toast.error(error.response?.data?.message || 'Failed to assign doctor');
     }
   };
 
@@ -165,7 +230,6 @@ export default function FacilityDashboard() {
     return `${role === 'DOCTOR' ? 'Dr. ' : ''}${name}${spec}`;
   };
 
-  // ---------- SEARCH FILTERS ----------
   const filteredWorkers = workers.filter(
     (w) =>
       (w.user?.fullName || '').toLowerCase().includes(searchQuery) ||
@@ -234,13 +298,14 @@ export default function FacilityDashboard() {
           </div>
           <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[860px] text-left text-sm">
+              <table className="w-full min-w-[980px] text-left text-sm">
                 <thead className="bg-gray-50 text-gray-500 border-b border-gray-100">
                   <tr>
                     <th className="px-6 py-4 font-medium">Name</th>
                     <th className="px-6 py-4 font-medium">Role</th>
                     <th className="px-6 py-4 font-medium">Specialty</th>
                     <th className="px-6 py-4 font-medium">Status</th>
+                    <th className="px-6 py-4 font-medium">Availability</th>
                     <th className="px-6 py-4 font-medium text-right">Actions</th>
                   </tr>
                 </thead>
@@ -261,6 +326,19 @@ export default function FacilityDashboard() {
                         ) : (
                           <span className="text-orange-500 font-medium text-xs">Pending</span>
                         )}
+                      </td>
+                      <td className="px-6 py-4">
+                        <div className="flex flex-col gap-1">
+                          <span
+                            className={`inline-flex items-center gap-1 text-xs font-semibold ${
+                              w.availabilityStatus === 'AVAILABLE' ? 'text-green-600' : 'text-red-600'
+                            }`}
+                          >
+                            <Clock size={12} />{' '}
+                            {w.availabilityStatus === 'AVAILABLE' ? 'Available' : 'Unavailable'}
+                          </span>
+                          {getAvailabilitySummary(w)}
+                        </div>
                       </td>
                       <td className="px-6 py-4 text-right flex justify-end gap-2">
                         {!w.user?.isValidated && (
@@ -296,7 +374,7 @@ export default function FacilityDashboard() {
       {activeTab === 'appointments' && (
         <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[900px] text-left text-sm">
+            <table className="w-full min-w-[1020px] text-left text-sm">
               <thead className="bg-gray-50 text-gray-500 border-b border-gray-100">
                 <tr>
                   <th className="px-6 py-4 font-medium">Patient</th>
@@ -306,42 +384,60 @@ export default function FacilityDashboard() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-50">
-                {filteredAppointments.map((apt: any) => (
-                  <tr key={apt._id} className="hover:bg-gray-50/50">
-                    <td className="px-6 py-4 font-medium text-gray-800">
-                      {apt.mother?.fullName || 'Unknown'}
-                    </td>
-                    <td className="px-6 py-4 text-gray-600">
-                      {new Date(apt.scheduledAt).toLocaleDateString()} at{' '}
-                      {new Date(apt.scheduledAt).toLocaleTimeString([], { timeStyle: 'short' })}
-                    </td>
-                    <td className="px-6 py-4">
-                      {apt.healthcareWorker ? (
-                        <span className="font-medium text-gray-800">
-                          {formatDoctorOption(apt.healthcareWorker)}
-                        </span>
-                      ) : (
-                        <select
-                          onChange={(e) => handleAssignDoctor(apt._id, e.target.value)}
-                          className="px-3 py-1.5 border rounded-lg text-sm bg-white"
-                          defaultValue=""
-                        >
-                          <option value="" disabled>
-                            Assign a doctor...
-                          </option>
-                          {workers
-                            .filter((w) => w.user?.isValidated)
-                            .map((w: any) => (
-                              <option key={w._id} value={w._id}>
-                                {formatDoctorOption(w)}
-                              </option>
-                            ))}
-                        </select>
-                      )}
-                    </td>
-                    <td className="px-6 py-4">{getStatusBadge(apt.status)}</td>
-                  </tr>
-                ))}
+                {filteredAppointments.map((apt: any) => {
+                  const apptDay = getAppointmentDay(apt.scheduledAt);
+                  return (
+                    <tr key={apt._id} className="hover:bg-gray-50/50">
+                      <td className="px-6 py-4 font-medium text-gray-800">
+                        {apt.mother?.fullName || 'Unknown'}
+                      </td>
+                      <td className="px-6 py-4 text-gray-600">
+                        {new Date(apt.scheduledAt).toLocaleDateString('en-GB', {
+                          weekday: 'short',
+                          day: '2-digit',
+                          month: 'short',
+                          year: 'numeric',
+                        })}{' '}
+                        at{' '}
+                        {new Date(apt.scheduledAt).toLocaleTimeString([], { timeStyle: 'short' })}
+                        <div className="text-xs text-gray-400 capitalize">{apptDay}</div>
+                      </td>
+                      <td className="px-6 py-4">
+                        {apt.healthcareWorker ? (
+                          <span className="font-medium text-gray-800">
+                            {formatDoctorOption(apt.healthcareWorker)}
+                          </span>
+                        ) : (
+                          <select
+                            onChange={(e) => handleAssignDoctor(apt._id, e.target.value)}
+                            className="px-3 py-1.5 border rounded-lg text-sm bg-white"
+                            defaultValue=""
+                          >
+                            <option value="" disabled>
+                              Assign a doctor...
+                            </option>
+                            {workers
+                              .filter((w) => w.user?.isValidated)
+                              .map((w: any) => {
+                                const avail = checkAvailability(w, apt.scheduledAt);
+                                return (
+                                  <option
+                                    key={w._id}
+                                    value={w._id}
+                                    disabled={!avail.available}
+                                  >
+                                    {formatDoctorOption(w)}
+                                    {!avail.available ? ` — unavailable (${avail.reason})` : ''}
+                                  </option>
+                                );
+                              })}
+                          </select>
+                        )}
+                      </td>
+                      <td className="px-6 py-4">{getStatusBadge(apt.status)}</td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
             {filteredAppointments.length === 0 && (
@@ -353,7 +449,6 @@ export default function FacilityDashboard() {
         </div>
       )}
 
-      {/* ONBOARD WORKER MODAL */}
       {isWorkerModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
           <div
