@@ -1,8 +1,8 @@
 import { useState, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
-  ArrowLeft, Building2, Calendar as CalendarIcon, Clock, User,
-  Stethoscope, Loader2, ChevronLeft, ChevronRight, AlertCircle, Bell,
+  ArrowLeft, Calendar as CalendarIcon, Clock, User,
+  Stethoscope, Loader2, ChevronLeft, ChevronRight, AlertCircle,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import axiosClient from '../api/axiosClient';
@@ -223,30 +223,23 @@ export default function BookAppointment() {
   };
 
   return (
-    <div className="min-h-screen bg-[#E8F0EE] -m-4 md:-m-8">
-      <div className="bg-[#00765d] text-white px-4 md:px-8 py-3 flex items-center justify-between sticky top-0 z-40">
-        <div className="flex items-center gap-3">
-          <Building2 size={20} />
-          <span className="font-bold text-sm tracking-wide">APPOINTMENT MANAGEMENT</span>
-        </div>
-        <div className="w-8 h-8 rounded-full bg-white/20 flex items-center justify-center">
-          <Bell size={16} />
-        </div>
+    <div className="max-w-[1200px] mx-auto space-y-6">
+      {/* Back button */}
+      <button
+        onClick={() => navigate(-1)}
+        className="flex items-center gap-2 text-sm text-gray-600 hover:text-gray-900"
+      >
+        <ArrowLeft size={16} /> Back
+      </button>
+
+      <div>
+        <h1 className="text-2xl md:text-3xl font-bold text-gray-900">Book Appointment</h1>
+        <p className="text-sm text-gray-500 mt-1">Schedule a new appointment</p>
       </div>
 
-      {/* main grid — sidebar removed; form + calendar/slots only */}
-      <div className="max-w-[1400px] mx-auto p-4 md:p-8 grid grid-cols-1 lg:grid-cols-[1fr_380px] gap-6">
+      {/* Main grid: form + calendar/slots */}
+      <div className="grid grid-cols-1 lg:grid-cols-[1fr_380px] gap-6">
         <main>
-          <button
-            onClick={() => navigate(-1)}
-            className="flex items-center gap-2 text-sm text-gray-600 hover:text-gray-900 mb-4"
-          >
-            <ArrowLeft size={16} /> Back
-          </button>
-
-          <h1 className="text-2xl md:text-3xl font-bold text-gray-900">Book Appointment</h1>
-          <p className="text-sm text-gray-500 mb-6">Schedule a new appointment for a patient</p>
-
           <form onSubmit={handleBook} className="bg-white rounded-2xl p-6 shadow-sm space-y-6">
             <div>
               <h2 className="font-bold text-gray-800 mb-4">Appointment Details</h2>
