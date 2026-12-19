@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
 import {
   Building2, Stethoscope, Plus, Loader2, CheckCircle2, Activity, X, Pencil, Trash2,
-  Users, UserCheck, UserX, ShieldAlert, ListChecks, Power, PowerOff,
+  Users, UserCheck, UserX, ListChecks, Power, PowerOff,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import {
