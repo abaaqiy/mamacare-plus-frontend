@@ -7,6 +7,8 @@ import axiosClient from '../api/axiosClient';
 type Tab = 'overview' | 'staff' | 'appointments';
 
 const SPECIALTY_OPTIONS = [
+  'General Medicine',
+  'Nursing',
   'Obstetrics & Gynecology',
   'Pediatrics',
   'Internal Medicine',
@@ -85,7 +87,7 @@ export default function FacilityDashboard() {
     phone: '',
     password: '',
     professionalRole: 'DOCTOR',
-    specialty: 'Obstetrics & Gynecology',
+    specialty: 'General Medicine',
   });
 
   useEffect(() => {
@@ -134,7 +136,7 @@ export default function FacilityDashboard() {
       setIsWorkerModalOpen(false);
       setWorkerForm({
         fullName: '', email: '', phone: '', password: '',
-        professionalRole: 'DOCTOR', specialty: 'Obstetrics & Gynecology',
+        professionalRole: 'DOCTOR', specialty: 'General Medicine',
       });
       fetchFacilityData();
     } catch (error: any) {
@@ -230,7 +232,6 @@ export default function FacilityDashboard() {
       (apt.reason || '').toLowerCase().includes(searchQuery)
   );
 
-  // ---- Doctor's Schedule — validated workers only, for the overview card ----
   const scheduleList = workers.filter((w) => w.user?.isValidated);
 
   return (
@@ -251,10 +252,8 @@ export default function FacilityDashboard() {
         </div>
       )}
 
-      {/* OVERVIEW TAB — includes new Doctor's Schedule card */}
       {activeTab === 'overview' && (
         <div className="grid grid-cols-1 lg:grid-cols-[1fr_360px] gap-6">
-          {/* Left column: stat cards */}
           <div className="space-y-4">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               <div className="bg-white p-6 rounded-2xl border border-gray-100 shadow-sm flex items-center gap-4">
@@ -278,7 +277,6 @@ export default function FacilityDashboard() {
             </div>
           </div>
 
-          {/* Right column: Doctor's Schedule */}
           <div className="bg-[#E29A6A] rounded-2xl p-4 flex flex-col">
             <h3 className="font-bold text-gray-900 mb-3 text-sm">Doctor's Schedule</h3>
             {isLoading ? (
@@ -322,7 +320,6 @@ export default function FacilityDashboard() {
         </div>
       )}
 
-      {/* STAFF TAB — unchanged */}
       {activeTab === 'staff' && (
         <div className="space-y-4">
           <div className="flex justify-end">
@@ -408,7 +405,6 @@ export default function FacilityDashboard() {
         </div>
       )}
 
-      {/* APPOINTMENTS TAB — unchanged */}
       {activeTab === 'appointments' && (
         <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
           <div className="overflow-x-auto">
@@ -477,7 +473,6 @@ export default function FacilityDashboard() {
         </div>
       )}
 
-      {/* ONBOARD WORKER MODAL — unchanged */}
       {isWorkerModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
           <div

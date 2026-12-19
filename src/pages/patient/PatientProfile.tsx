@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { User, Mail, Phone, MapPin, Save, Loader2, ShieldCheck } from 'lucide-react';
+import { User, Mail, Phone, MapPin, Building2, Save, Loader2, ShieldCheck } from 'lucide-react';
 import { toast } from 'sonner';
 import axiosClient from '../../api/axiosClient';
 
@@ -14,25 +14,52 @@ const NIGERIAN_STATES = [
 export default function PatientProfile() {
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
+  const [isFetchingFacilities, setIsFetchingFacilities] = useState(false);
+
   const [formData, setFormData] = useState({
     fullName: '',
     email: '',
     phone: '',
     state: '',
     city: '',
+    facilityId: '',
+    facilityName: '',
   });
 
+  const [facilities, setFacilities] = useState<any[]>([]);
+  const [originalFacilityId, setOriginalFacilityId] = useState<string>('');
+
+  // ---- On mount: load profile ----
   useEffect(() => {
     const fetchProfile = async () => {
       try {
         const res = await axiosClient.get('/auth/me');
         const user = res.data.user;
+
+        let facilityId = '';
+        let facilityName = '';
+        if (user.facility) {
+          if (typeof user.facility === 'string') {
+            facilityId = user.facility;
+            try {
+              const facRes = await axiosClient.get(`/facilities/${user.facility}`);
+              facilityName = facRes.data.facility?.name || '';
+            } catch {}
+          } else {
+            facilityId = user.facility._id || '';
+            facilityName = user.facility.name || '';
+          }
+        }
+
+        setOriginalFacilityId(facilityId);
         setFormData({
           fullName: user.fullName || '',
           email: user.email || '',
           phone: user.phone || '',
           state: user.state || '',
           city: user.city || '',
+          facilityId,
+          facilityName,
         });
       } catch (error) {
         toast.error('Failed to load profile');
@@ -43,17 +70,48 @@ export default function PatientProfile() {
     fetchProfile();
   }, []);
 
+  // ---- Fetch facilities whenever state or city changes ----
+  useEffect(() => {
+    if (!formData.state) {
+      setFacilities([]);
+      return;
+    }
+    const fetchFacilities = async () => {
+      setIsFetchingFacilities(true);
+      try {
+        const params = new URLSearchParams();
+        params.set('state', formData.state);
+        if (formData.city.trim()) params.set('city', formData.city.trim());
+        const res = await axiosClient.get(`/facilities?${params.toString()}`);
+        setFacilities(res.data.facilities || []);
+      } catch {
+        setFacilities([]);
+      } finally {
+        setIsFetchingFacilities(false);
+      }
+    };
+    fetchFacilities();
+  }, [formData.state, formData.city]);
+
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsSaving(true);
+
     try {
-      await axiosClient.patch('/auth/profile', {
+      const payload: any = {
         fullName: formData.fullName,
         phone: formData.phone,
         state: formData.state,
         city: formData.city,
-      });
+      };
 
+      if (formData.facilityId !== originalFacilityId) {
+        payload.facilityId = formData.facilityId;
+      }
+
+      const res = await axiosClient.patch('/auth/profile', payload);
+
+      // Update localStorage
       const userString = localStorage.getItem('mamacare_user');
       if (userString) {
         const user = JSON.parse(userString);
@@ -61,16 +119,37 @@ export default function PatientProfile() {
         user.phone = formData.phone;
         user.state = formData.state;
         user.city = formData.city;
+        if (res.data.user?.facility) {
+          user.facility = res.data.user.facility;
+        }
         localStorage.setItem('mamacare_user', JSON.stringify(user));
       }
 
       window.dispatchEvent(
         new CustomEvent('mamacare:user-updated', {
-          detail: { fullName: formData.fullName, phone: formData.phone, state: formData.state, city: formData.city },
+          detail: {
+            fullName: formData.fullName,
+            phone: formData.phone,
+            state: formData.state,
+            city: formData.city,
+            facility: res.data.user?.facility,
+          },
         })
       );
 
-      toast.success('Profile updated successfully!');
+      setOriginalFacilityId(formData.facilityId);
+      if (res.data.user?.facility && typeof res.data.user.facility === 'object') {
+        setFormData((prev) => ({
+          ...prev,
+          facilityName: res.data.user.facility.name || prev.facilityName,
+        }));
+      }
+
+      if (payload.facilityId !== undefined) {
+        toast.success('Profile updated — your facility has been changed.');
+      } else {
+        toast.success('Profile updated successfully!');
+      }
     } catch (error: any) {
       toast.error(error.response?.data?.message || 'Failed to update profile');
     } finally {
@@ -90,7 +169,9 @@ export default function PatientProfile() {
     <div className="max-w-3xl mx-auto space-y-6">
       <div>
         <h1 className="text-xl md:text-2xl font-bold text-gray-800">My Profile</h1>
-        <p className="text-xs md:text-sm text-gray-500 mt-1">Manage your personal information.</p>
+        <p className="text-xs md:text-sm text-gray-500 mt-1">
+          Manage your personal information.
+        </p>
       </div>
 
       <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
@@ -99,7 +180,9 @@ export default function PatientProfile() {
             {formData.fullName.charAt(0).toUpperCase()}
           </div>
           <div className="min-w-0">
-            <h2 className="text-lg md:text-2xl font-bold text-white truncate">{formData.fullName}</h2>
+            <h2 className="text-lg md:text-2xl font-bold text-white truncate">
+              {formData.fullName}
+            </h2>
             <p className="text-xs md:text-sm text-mamacare-bg/80 flex items-center gap-2 mt-1">
               <ShieldCheck size={14} /> Patient Account
             </p>
@@ -132,6 +215,7 @@ export default function PatientProfile() {
                 required
               />
             </div>
+
             <div>
               <label className="block text-xs md:text-sm font-semibold text-gray-700 mb-1.5 md:mb-2 flex items-center gap-2">
                 <Mail size={14} className="text-gray-400" /> Email Address
@@ -177,6 +261,43 @@ export default function PatientProfile() {
               <p className="text-xs text-gray-400 mt-1">
                 Used to show nearby facilities when booking.
               </p>
+            </div>
+
+            <div className="md:col-span-2">
+              <label className="block text-xs md:text-sm font-semibold text-gray-700 mb-1.5 md:mb-2 flex items-center gap-2">
+                <Building2 size={14} className="text-gray-400" /> Assigned Facility
+              </label>
+              <select
+                value={formData.facilityId}
+                onChange={(e) => setFormData({ ...formData, facilityId: e.target.value })}
+                className="w-full px-4 py-2.5 md:py-3 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:ring-2 focus:ring-mamacare-dark"
+                disabled={!formData.state || isFetchingFacilities}
+              >
+                <option value="">
+                  {!formData.state
+                    ? 'Select a state first...'
+                    : isFetchingFacilities
+                    ? 'Loading facilities...'
+                    : facilities.length === 0
+                    ? 'No facilities in this location'
+                    : 'No facility assigned'}
+                </option>
+                {facilities.map((f: any) => (
+                  <option key={f._id} value={f._id}>
+                    {f.name}
+                    {f.address?.city ? ` — ${f.address.city}` : ''}
+                  </option>
+                ))}
+              </select>
+              <p className="text-xs text-gray-400 mt-1">
+                Changing this reassigns you to the selected facility. You can book appointments at any facility,
+                but your assigned facility is your primary clinic.
+              </p>
+              {formData.facilityId !== originalFacilityId && (
+                <p className="text-xs text-amber-600 mt-1">
+                  Facility will be changed when you save.
+                </p>
+              )}
             </div>
           </div>
 

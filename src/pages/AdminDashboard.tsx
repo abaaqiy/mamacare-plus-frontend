@@ -9,10 +9,24 @@ import {
   getFacilities, createFacility, updateFacility, deleteFacility,
   getHealthcareWorkers, deleteWorker, updateWorker,
   getAllMothers, deleteMother,
-  assignMotherToFacility,   // <-- re-added
+  assignMotherToFacility,
 } from '../api/admin';
 
 type Tab = 'overview' | 'facilities' | 'workers' | 'patients';
+
+const SPECIALTY_OPTIONS = [
+  'General Medicine',
+  'Nursing',
+  'Obstetrics & Gynecology',
+  'Pediatrics',
+  'Internal Medicine',
+  'Family Medicine',
+  'General Surgery',
+  'Midwifery',
+  'Neonatology',
+  'Maternal-Fetal Medicine',
+  'Other',
+];
 
 export default function AdminDashboard() {
   const location = useLocation();
@@ -54,6 +68,7 @@ export default function AdminDashboard() {
     phone: '',
     facilityId: '',
     professionalRole: 'DOCTOR',
+    specialty: 'General Medicine',
     isVerified: true,
     availabilityStatus: 'AVAILABLE',
   });
@@ -191,6 +206,7 @@ export default function AdminDashboard() {
       phone: worker.user?.phone || '',
       facilityId: worker.facility?._id || worker.facility || '',
       professionalRole: worker.professionalRole || 'DOCTOR',
+      specialty: worker.specialty || 'General Medicine',
       isVerified: worker.isVerified ?? true,
       availabilityStatus: worker.availabilityStatus || 'AVAILABLE',
     });
@@ -207,6 +223,7 @@ export default function AdminDashboard() {
         phone: editWorkerForm.phone,
         facilityId: editWorkerForm.facilityId || undefined,
         professionalRole: editWorkerForm.professionalRole,
+        specialty: editWorkerForm.specialty || undefined,
         isVerified: editWorkerForm.isVerified,
         availabilityStatus: editWorkerForm.availabilityStatus,
       });
@@ -255,7 +272,6 @@ export default function AdminDashboard() {
     });
   };
 
-  // ---- Facility assignment ----
   const handleAssignFacility = async (motherId: string, facilityId: string) => {
     if (!facilityId) return;
     try {
@@ -267,15 +283,12 @@ export default function AdminDashboard() {
     }
   };
 
-  // ---- Helper to get facility display name (works for object OR raw ID) ----
   const getFacilityDisplay = (mother: any): { name: string; isAssigned: boolean } => {
     if (!mother.facility) return { name: 'Not assigned', isAssigned: false };
     if (typeof mother.facility === 'string') {
-      // Raw ObjectId — look up name from facilities list
       const found = facilities.find((f: any) => f._id === mother.facility);
       return { name: found?.name || 'Assigned', isAssigned: true };
     }
-    // Populated object — has .name
     return { name: mother.facility.name || 'Assigned', isAssigned: true };
   };
 
@@ -412,7 +425,6 @@ export default function AdminDashboard() {
             </div>
           </div>
 
-          {/* System status + Patients per Facility */}
           <div className="grid grid-cols-1 lg:grid-cols-[320px_1fr] gap-4">
             <div className="bg-mamacare-dark p-6 rounded-2xl shadow-md text-white flex flex-col justify-between min-h-[160px]">
               <div className="w-11 h-11 rounded-full bg-white/20 flex items-center justify-center">
@@ -951,6 +963,22 @@ export default function AdminDashboard() {
                   <option value="OTHER">Other</option>
                 </select>
               </div>
+              {editWorkerForm.professionalRole === 'DOCTOR' && (
+                <div>
+                  <label className="block text-xs font-medium text-gray-600 mb-1">Specialty</label>
+                  <select
+                    value={editWorkerForm.specialty}
+                    onChange={(e) =>
+                      setEditWorkerForm({ ...editWorkerForm, specialty: e.target.value })
+                    }
+                    className="w-full px-4 py-2 border rounded-lg bg-white"
+                  >
+                    {SPECIALTY_OPTIONS.map((s) => (
+                      <option key={s} value={s}>{s}</option>
+                    ))}
+                  </select>
+                </div>
+              )}
               <div>
                 <label className="block text-xs font-medium text-gray-600 mb-1">
                   Availability Status
