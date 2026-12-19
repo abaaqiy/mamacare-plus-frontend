@@ -50,8 +50,6 @@ export default function PasswordInput({
       {showChecklist && value.length > 0 && (
         <div className="grid grid-cols-2 gap-x-4 gap-y-1">
           {rule(result.checks.length, 'At least 8 characters')}
-          {rule(result.checks.uppercase, 'One uppercase letter')}
-          {rule(result.checks.lowercase, 'One lowercase letter')}
           {rule(result.checks.number, 'One number')}
           {rule(result.checks.special, 'One special character')}
         </div>

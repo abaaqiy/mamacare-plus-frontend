@@ -3,8 +3,6 @@ export interface PasswordPolicyResult {
   message: string;
   checks: {
     length: boolean;
-    uppercase: boolean;
-    lowercase: boolean;
     number: boolean;
     special: boolean;
   };
@@ -16,15 +14,11 @@ export function validatePassword(
 ): PasswordPolicyResult {
   const checks = {
     length: password.length >= 8,
-    uppercase: /[A-Z]/.test(password),
-    lowercase: /[a-z]/.test(password),
     number: /[0-9]/.test(password),
     special: /[!@#$%^&*()_+\-=[\]{};':"\\|,.<>/?]/.test(password),
   };
 
   if (!checks.length) return { valid: false, message: 'Password must be at least 8 characters long', checks };
-  if (!checks.uppercase) return { valid: false, message: 'Password must contain an uppercase letter', checks };
-  if (!checks.lowercase) return { valid: false, message: 'Password must contain a lowercase letter', checks };
   if (!checks.number) return { valid: false, message: 'Password must contain a number', checks };
   if (!checks.special) return { valid: false, message: 'Password must contain a special character', checks };
 

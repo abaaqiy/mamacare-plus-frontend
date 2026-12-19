@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
-import { useLocation } from 'react-router-dom';
-import { Users, Calendar, Plus, CheckCircle2, X, UserMinus, ShieldCheck, Clock } from 'lucide-react';
+import { useLocation, Link } from 'react-router-dom';
+import { Users, Calendar, Plus, Loader2, CheckCircle2, X, UserMinus, ShieldCheck, Clock } from 'lucide-react';
 import { toast } from 'sonner';
 import axiosClient from '../api/axiosClient';
 
@@ -20,22 +20,16 @@ const SPECIALTY_OPTIONS = [
 
 const DAYS = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
 
-// Check if a worker is available on a given date (mirrors backend logic)
 const checkAvailability = (worker: any, scheduledAt: string | Date): { available: boolean; reason?: string } => {
   if (worker.availabilityStatus === 'UNAVAILABLE') {
     return { available: false, reason: 'Status is UNAVAILABLE' };
   }
-
   const date = new Date(scheduledAt);
   const dayName = date.toLocaleDateString('en-US', { weekday: 'long' }).toLowerCase();
   const daySchedule = worker.workingHours?.[dayName];
 
-  if (!daySchedule) {
-    return { available: false, reason: `No schedule for ${dayName}` };
-  }
-  if (!daySchedule.isAvailable) {
-    return { available: false, reason: `Not available on ${dayName}s` };
-  }
+  if (!daySchedule) return { available: false, reason: `No schedule for ${dayName}` };
+  if (!daySchedule.isAvailable) return { available: false, reason: `Not available on ${dayName}s` };
 
   const toMinutes = (hhmm: string) => {
     const [h, m] = hhmm.split(':').map(Number);
@@ -48,7 +42,6 @@ const checkAvailability = (worker: any, scheduledAt: string | Date): { available
   if (apptMinutes < start || apptMinutes >= end) {
     return { available: false, reason: `Works ${daySchedule.start}–${daySchedule.end} on ${dayName}s` };
   }
-
   return { available: true };
 };
 
@@ -68,9 +61,8 @@ const getAvailabilitySummary = (worker: any) => {
   );
 };
 
-const getAppointmentDay = (scheduledAt: string | Date) => {
-  return new Date(scheduledAt).toLocaleDateString('en-US', { weekday: 'long' }).toLowerCase();
-};
+const getAppointmentDay = (scheduledAt: string | Date) =>
+  new Date(scheduledAt).toLocaleDateString('en-US', { weekday: 'long' }).toLowerCase();
 
 export default function FacilityDashboard() {
   const location = useLocation();
@@ -83,7 +75,7 @@ export default function FacilityDashboard() {
   const [activeTab, setActiveTab] = useState<Tab>(initialTab);
   const [workers, setWorkers] = useState<any[]>([]);
   const [appointments, setAppointments] = useState<any[]>([]);
-  const [, setIsLoading] = useState(true);
+  const [isLoading, setIsLoading] = useState(true);
 
   const [isWorkerModalOpen, setIsWorkerModalOpen] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -137,17 +129,12 @@ export default function FacilityDashboard() {
       if (workerForm.professionalRole === 'DOCTOR' && workerForm.specialty) {
         payload.specialty = workerForm.specialty;
       }
-
       await axiosClient.post('/facilities/workers', payload);
       toast.success('Worker onboarded! Pending validation.');
       setIsWorkerModalOpen(false);
       setWorkerForm({
-        fullName: '',
-        email: '',
-        phone: '',
-        password: '',
-        professionalRole: 'DOCTOR',
-        specialty: 'Obstetrics & Gynecology',
+        fullName: '', email: '', phone: '', password: '',
+        professionalRole: 'DOCTOR', specialty: 'Obstetrics & Gynecology',
       });
       fetchFacilityData();
     } catch (error: any) {
@@ -187,7 +174,6 @@ export default function FacilityDashboard() {
   // ---- APPOINTMENTS ----
   const handleAssignDoctor = async (appointmentId: string, doctorId: string) => {
     if (!doctorId) return;
-
     const apt = appointments.find((a) => a._id === appointmentId);
     const worker = workers.find((w) => w._id === doctorId);
     if (apt && worker) {
@@ -197,7 +183,6 @@ export default function FacilityDashboard() {
         return;
       }
     }
-
     try {
       await axiosClient.patch('/facilities/appointments/assign', { appointmentId, doctorId });
       toast.success('Doctor assigned successfully');
@@ -245,6 +230,9 @@ export default function FacilityDashboard() {
       (apt.reason || '').toLowerCase().includes(searchQuery)
   );
 
+  // ---- Doctor's Schedule — validated workers only, for the overview card ----
+  const scheduleList = workers.filter((w) => w.user?.isValidated);
+
   return (
     <div className="max-w-[1500px] mx-auto space-y-6">
       <div>
@@ -263,29 +251,78 @@ export default function FacilityDashboard() {
         </div>
       )}
 
+      {/* OVERVIEW TAB — includes new Doctor's Schedule card */}
       {activeTab === 'overview' && (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          <div className="bg-white p-6 rounded-2xl border border-gray-100 shadow-sm flex items-center gap-4">
-            <div className="w-14 h-14 rounded-full bg-blue-50 flex items-center justify-center text-blue-500">
-              <Users size={28} />
-            </div>
-            <div>
-              <p className="text-sm font-medium text-gray-500">Total Staff</p>
-              <p className="text-3xl font-bold text-gray-900">{workers.length}</p>
+        <div className="grid grid-cols-1 lg:grid-cols-[1fr_360px] gap-6">
+          {/* Left column: stat cards */}
+          <div className="space-y-4">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              <div className="bg-white p-6 rounded-2xl border border-gray-100 shadow-sm flex items-center gap-4">
+                <div className="w-14 h-14 rounded-full bg-blue-50 flex items-center justify-center text-blue-500">
+                  <Users size={28} />
+                </div>
+                <div>
+                  <p className="text-sm font-medium text-gray-500">Total Staff</p>
+                  <p className="text-3xl font-bold text-gray-900">{workers.length}</p>
+                </div>
+              </div>
+              <div className="bg-white p-6 rounded-2xl border border-gray-100 shadow-sm flex items-center gap-4">
+                <div className="w-14 h-14 rounded-full bg-green-50 flex items-center justify-center text-green-500">
+                  <Calendar size={28} />
+                </div>
+                <div>
+                  <p className="text-sm font-medium text-gray-500">Total Appointments</p>
+                  <p className="text-3xl font-bold text-gray-900">{appointments.length}</p>
+                </div>
+              </div>
             </div>
           </div>
-          <div className="bg-white p-6 rounded-2xl border border-gray-100 shadow-sm flex items-center gap-4">
-            <div className="w-14 h-14 rounded-full bg-green-50 flex items-center justify-center text-green-500">
-              <Calendar size={28} />
-            </div>
-            <div>
-              <p className="text-sm font-medium text-gray-500">Total Appointments</p>
-              <p className="text-3xl font-bold text-gray-900">{appointments.length}</p>
-            </div>
+
+          {/* Right column: Doctor's Schedule */}
+          <div className="bg-[#E29A6A] rounded-2xl p-4 flex flex-col">
+            <h3 className="font-bold text-gray-900 mb-3 text-sm">Doctor's Schedule</h3>
+            {isLoading ? (
+              <div className="flex justify-center py-6">
+                <Loader2 className="animate-spin text-gray-700" size={20} />
+              </div>
+            ) : scheduleList.length === 0 ? (
+              <p className="text-xs text-gray-700 py-4">
+                No validated doctors yet. Onboard a worker to see their schedule here.
+              </p>
+            ) : (
+              <div className="space-y-2 flex-1">
+                {scheduleList.slice(0, 6).map((w: any) => (
+                  <div
+                    key={w._id}
+                    className="bg-white rounded-lg px-3 py-2 flex items-center justify-between"
+                  >
+                    <span className="text-xs font-medium text-gray-800 truncate max-w-[200px]">
+                      {w.user?.fullName ? `Dr. ${w.user.fullName}` : 'Doctor'}
+                    </span>
+                    <span
+                      className={`text-[10px] font-bold px-2 py-0.5 rounded shrink-0 ${
+                        w.availabilityStatus === 'UNAVAILABLE'
+                          ? 'bg-gray-100 text-gray-600'
+                          : 'bg-[#00765d] text-white'
+                      }`}
+                    >
+                      {w.availabilityStatus === 'UNAVAILABLE' ? 'Unavailable' : 'Available'}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+            <Link
+              to="/facility/staff"
+              className="text-center text-xs font-medium text-gray-800 hover:underline mt-3"
+            >
+              See all
+            </Link>
           </div>
         </div>
       )}
 
+      {/* STAFF TAB — unchanged */}
       {activeTab === 'staff' && (
         <div className="space-y-4">
           <div className="flex justify-end">
@@ -371,6 +408,7 @@ export default function FacilityDashboard() {
         </div>
       )}
 
+      {/* APPOINTMENTS TAB — unchanged */}
       {activeTab === 'appointments' && (
         <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
           <div className="overflow-x-auto">
@@ -393,13 +431,9 @@ export default function FacilityDashboard() {
                       </td>
                       <td className="px-6 py-4 text-gray-600">
                         {new Date(apt.scheduledAt).toLocaleDateString('en-GB', {
-                          weekday: 'short',
-                          day: '2-digit',
-                          month: 'short',
-                          year: 'numeric',
+                          weekday: 'short', day: '2-digit', month: 'short', year: 'numeric',
                         })}{' '}
-                        at{' '}
-                        {new Date(apt.scheduledAt).toLocaleTimeString([], { timeStyle: 'short' })}
+                        at {new Date(apt.scheduledAt).toLocaleTimeString([], { timeStyle: 'short' })}
                         <div className="text-xs text-gray-400 capitalize">{apptDay}</div>
                       </td>
                       <td className="px-6 py-4">
@@ -413,19 +447,13 @@ export default function FacilityDashboard() {
                             className="px-3 py-1.5 border rounded-lg text-sm bg-white"
                             defaultValue=""
                           >
-                            <option value="" disabled>
-                              Assign a doctor...
-                            </option>
+                            <option value="" disabled>Assign a doctor...</option>
                             {workers
                               .filter((w) => w.user?.isValidated)
                               .map((w: any) => {
                                 const avail = checkAvailability(w, apt.scheduledAt);
                                 return (
-                                  <option
-                                    key={w._id}
-                                    value={w._id}
-                                    disabled={!avail.available}
-                                  >
+                                  <option key={w._id} value={w._id} disabled={!avail.available}>
                                     {formatDoctorOption(w)}
                                     {!avail.available ? ` — unavailable (${avail.reason})` : ''}
                                   </option>
@@ -449,6 +477,7 @@ export default function FacilityDashboard() {
         </div>
       )}
 
+      {/* ONBOARD WORKER MODAL — unchanged */}
       {isWorkerModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
           <div
@@ -499,9 +528,7 @@ export default function FacilityDashboard() {
                 required
               />
               <div>
-                <label className="block text-xs font-medium text-gray-600 mb-1">
-                  Professional Role
-                </label>
+                <label className="block text-xs font-medium text-gray-600 mb-1">Professional Role</label>
                 <select
                   value={workerForm.professionalRole}
                   onChange={(e) => {
@@ -520,21 +547,16 @@ export default function FacilityDashboard() {
                   <option value="OTHER">Other</option>
                 </select>
               </div>
-
               {workerForm.professionalRole === 'DOCTOR' && (
                 <div>
-                  <label className="block text-xs font-medium text-gray-600 mb-1">
-                    Specialty
-                  </label>
+                  <label className="block text-xs font-medium text-gray-600 mb-1">Specialty</label>
                   <select
                     value={workerForm.specialty}
                     onChange={(e) => setWorkerForm({ ...workerForm, specialty: e.target.value })}
                     className="w-full px-4 py-2 border rounded-lg bg-white"
                   >
                     {SPECIALTY_OPTIONS.map((s) => (
-                      <option key={s} value={s}>
-                        {s}
-                      </option>
+                      <option key={s} value={s}>{s}</option>
                     ))}
                   </select>
                   <p className="text-xs text-gray-400 mt-1">
@@ -542,7 +564,6 @@ export default function FacilityDashboard() {
                   </p>
                 </div>
               )}
-
               <button
                 type="submit"
                 disabled={isSubmitting}

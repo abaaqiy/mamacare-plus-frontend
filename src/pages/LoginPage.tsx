@@ -13,7 +13,6 @@ export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
 
-  // Restore saved email if "Remember Me" was previously used
   useEffect(() => {
     const saved = localStorage.getItem('mamacare_saved_email');
     if (saved) {
@@ -33,7 +32,6 @@ export default function LoginPage() {
       localStorage.setItem('mamacare_token', token);
       localStorage.setItem('mamacare_user', JSON.stringify(user));
 
-      // Remember Me: persist the email only (not the password) for next visit
       if (rememberMe) {
         localStorage.setItem('mamacare_saved_email', formData.email);
       } else {
@@ -67,75 +65,81 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="min-h-screen bg-[#F4F7F6] flex items-center justify-center p-4 sm:p-8">
-      <div className="bg-white rounded-lg shadow-[0_8px_30px_rgba(0,0,0,0.08)] w-full max-w-[1100px] min-h-[640px] grid grid-cols-1 md:grid-cols-[42%_58%] overflow-hidden">
+    <div className="min-h-screen bg-[#F4F7F6] flex items-center justify-center p-4 sm:p-6 lg:p-8">
+      <div className="bg-white rounded-2xl shadow-[0_20px_60px_-15px_rgba(0,0,0,0.15)] w-full max-w-[1000px] min-h-[600px] grid grid-cols-1 md:grid-cols-[40%_60%] overflow-hidden">
 
         {/* LEFT — teal branding panel */}
-        <div className="hidden md:flex bg-[#006D5B] items-center justify-center p-10">
-          <div className="bg-white rounded-full w-52 h-52 flex items-center justify-center shadow-lg">
-            <img src={logo} alt="MamaCare+" className="w-40 h-40 object-contain" />
+        <div className="hidden md:flex bg-[#006D5B] items-center justify-center p-10 relative overflow-hidden">
+          <div className="absolute -top-20 -left-20 w-64 h-64 rounded-full bg-white/5" />
+          <div className="absolute -bottom-24 -right-24 w-80 h-80 rounded-full bg-white/5" />
+          <div className="relative bg-white rounded-full w-48 h-48 flex items-center justify-center shadow-2xl">
+            <img src={logo} alt="MamaCare+" className="w-36 h-36 object-contain" />
           </div>
         </div>
 
         {/* RIGHT — form */}
-        <div className="flex flex-col justify-center p-8 sm:p-12 lg:p-16">
+        <div className="flex flex-col justify-center p-8 sm:p-10 lg:p-12">
           <div className="max-w-md w-full mx-auto">
-            <h1 className="text-2xl sm:text-3xl font-bold text-gray-900 mb-2">
+            <h1 className="text-2xl sm:text-3xl font-bold text-gray-900 mb-1.5">
               Login to your account
             </h1>
-            <p className="text-sm text-gray-500 mb-8 leading-relaxed">
-              Login to access your healthcare dashboard, Explore appointments, manage tasks and oversee patient records with ease
+            <p className="text-sm text-gray-500 mb-7 leading-relaxed">
+              Login to access your healthcare dashboard. Explore appointments,
+              manage tasks and oversee patient records with ease.
             </p>
 
-            <form onSubmit={handleLogin} className="space-y-5">
+            <form onSubmit={handleLogin} className="space-y-4">
               <div>
-                <label className="block text-sm font-semibold text-gray-800 mb-1.5">
+                <label className="block text-sm font-semibold text-gray-700 mb-1.5">
                   Email
                 </label>
                 <input
                   type="email"
+                  placeholder="name@example.com"
                   value={formData.email}
                   onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                  className="w-full px-4 py-2.5 bg-white border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[#006D5B] focus:border-[#006D5B] text-sm"
+                  className="w-full px-4 py-3 bg-white border border-gray-200 rounded-lg text-sm text-gray-800 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-[#00765d]/25 focus:border-[#00765d] transition-all"
                   required
                 />
               </div>
 
               <div>
-                <label className="block text-sm font-semibold text-gray-800 mb-1.5">
+                <label className="block text-sm font-semibold text-gray-700 mb-1.5">
                   Password
                 </label>
                 <div className="relative">
                   <input
                     type={showPassword ? 'text' : 'password'}
+                    placeholder="Enter your password"
                     value={formData.password}
                     onChange={(e) => setFormData({ ...formData, password: e.target.value })}
-                    className="w-full px-4 py-2.5 bg-white border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[#006D5B] focus:border-[#006D5B] text-sm pr-10"
+                    className="w-full px-4 py-3 bg-white border border-gray-200 rounded-lg text-sm text-gray-800 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-[#00765d]/25 focus:border-[#00765d] transition-all pr-11"
                     required
                   />
                   <button
                     type="button"
                     onClick={() => setShowPassword(!showPassword)}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500 hover:text-gray-700"
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 transition-colors"
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
                   >
-                    {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                    {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
                   </button>
                 </div>
               </div>
 
-              <div className="flex items-center justify-between">
-                <label className="flex items-center gap-2 cursor-pointer">
+              <div className="flex items-center justify-between pt-1">
+                <label className="flex items-center gap-2 cursor-pointer select-none">
                   <input
                     type="checkbox"
                     checked={rememberMe}
                     onChange={(e) => setRememberMe(e.target.checked)}
-                    className="w-4 h-4 accent-[#006D5B] cursor-pointer"
+                    className="w-4 h-4 accent-[#00765d] cursor-pointer rounded"
                   />
                   <span className="text-sm text-gray-700">Remember Me</span>
                 </label>
                 <Link
                   to="/forgot-password"
-                  className="text-sm text-[#2F6690] hover:underline"
+                  className="text-sm font-medium text-[#2F6690] hover:underline"
                 >
                   Forgot your password?
                 </Link>
@@ -144,21 +148,22 @@ export default function LoginPage() {
               <button
                 type="submit"
                 disabled={isLoading}
-                className="bg-[#00765d] hover:bg-[#00654f] text-white font-semibold py-2.5 px-10 rounded-md shadow-sm transition-colors disabled:opacity-60 flex items-center justify-center gap-2"
+                className="w-full md:w-auto bg-[#00765d] hover:bg-[#00654f] text-white font-semibold py-3 px-10 rounded-lg shadow-sm transition-all disabled:opacity-60 disabled:cursor-not-allowed flex items-center justify-center gap-2 mt-2"
               >
-                {isLoading ? <Loader2 className="animate-spin" size={16} /> : 'Login'}
+                {isLoading ? <Loader2 className="animate-spin" size={18} /> : 'Login'}
               </button>
             </form>
 
-            <p className="mt-8 text-center text-sm text-gray-700">
+            <p className="mt-7 text-center text-sm text-gray-600">
               Don't have an account yet?{' '}
               <Link to="/patient/signup" className="font-semibold text-[#2F6690] hover:underline">
                 Sign up
               </Link>
             </p>
 
-            <p className="mt-4 text-center text-xs text-gray-400">
-              Healthcare workers and admins should contact their facility administrator or MamaCare+ support for login credentials.
+            <p className="mt-4 text-center text-xs text-gray-400 leading-relaxed">
+              Healthcare workers and admins should contact their facility administrator or
+              MamaCare+ support for login credentials.
             </p>
           </div>
         </div>

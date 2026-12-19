@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useMemo } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import {
   Search, Bell, Users, Calendar, AlertTriangle, Clock, Loader2, X,
 } from 'lucide-react';
@@ -11,9 +11,7 @@ export default function OverviewPage() {
   const [patients, setPatients] = useState<any[]>([]);
   const [followUps, setFollowUps] = useState<any[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [userName, setUserName] = useState('Doctor');
 
-  // Search + notifications
   const [searchQuery, setSearchQuery] = useState('');
   const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
   const [readIds, setReadIds] = useState<string[]>(() => {
@@ -26,14 +24,6 @@ export default function OverviewPage() {
   const dropdownRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    const raw = localStorage.getItem('mamacare_user');
-    if (raw) {
-      try {
-        const u = JSON.parse(raw);
-        setUserName((u.fullName || 'Doctor').split(' ').pop());
-      } catch {}
-    }
-
     const fetchAll = async () => {
       setIsLoading(true);
       try {
@@ -54,7 +44,6 @@ export default function OverviewPage() {
     fetchAll();
   }, []);
 
-  // Close the notification dropdown on outside click
   useEffect(() => {
     const onClick = (e: MouseEvent) => {
       if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node)) {
@@ -65,7 +54,7 @@ export default function OverviewPage() {
     return () => document.removeEventListener('mousedown', onClick);
   }, []);
 
-  // ---- DERIVED DATA ----
+  // ---- Derived data ----
   const now = new Date();
   const isToday = (dateStr: string) => {
     const d = new Date(dateStr);
@@ -102,16 +91,7 @@ export default function OverviewPage() {
   ).length;
   const fuCompleted = followUps.filter((f) => f.status === 'COMPLETED').length;
 
-  // Schedule list — the doctor's own card; extend with facility workers later if needed
-  const scheduleList = [
-    {
-      _id: 'me',
-      user: { fullName: `Dr. ${userName}` },
-      availabilityStatus: 'AVAILABLE',
-    },
-  ];
-
-  // ---- SEARCH FILTERING ----
+  // ---- Search filtering ----
   const q = searchQuery.trim().toLowerCase();
 
   const filteredPatients = useMemo(() => {
@@ -133,18 +113,15 @@ export default function OverviewPage() {
     );
   }, [upcoming, q]);
 
-  // ---- NOTIFICATIONS ----
-  // Build a live list of notifications from the data we have
+  // ---- Notifications ----
   const notifications = useMemo(() => {
     const list: {
       id: string;
       message: string;
       time: string;
       target: string;
-      kind: 'assigned' | 'today' | 'missed' | 'followup';
     }[] = [];
 
-    // New assigned appointments waiting for the doctor's response
     appointments
       .filter((a) => a.status === 'ASSIGNED')
       .slice(0, 5)
@@ -154,22 +131,18 @@ export default function OverviewPage() {
           message: `${a.mother?.fullName || 'A patient'} has been assigned — waiting for you to accept.`,
           time: new Date(a.scheduledAt).toLocaleDateString(),
           target: '/doctor/appointments',
-          kind: 'assigned',
         });
       });
 
-    // Today's appointments
     todaysAppointments.slice(0, 3).forEach((a) => {
       list.push({
         id: `today-${a._id}`,
         message: `Appointment today with ${a.mother?.fullName || 'a patient'} at ${new Date(a.scheduledAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}.`,
         time: 'Today',
         target: '/doctor/appointments',
-        kind: 'today',
       });
     });
 
-    // Missed appointments
     appointments
       .filter((a) => a.status === 'MISSED')
       .slice(0, 3)
@@ -179,11 +152,9 @@ export default function OverviewPage() {
           message: `${a.mother?.fullName || 'A patient'} missed an appointment — consider scheduling a follow-up.`,
           time: new Date(a.scheduledAt).toLocaleDateString(),
           target: '/doctor/follow-up',
-          kind: 'missed',
         });
       });
 
-    // Follow-ups due today or overdue
     followUps
       .filter((f) => f.status === 'PENDING' && new Date(f.dueAt) <= now)
       .slice(0, 3)
@@ -193,11 +164,9 @@ export default function OverviewPage() {
           message: `Follow-up for ${f.mother?.fullName || 'a patient'} is due — "${f.reason}".`,
           time: new Date(f.dueAt).toLocaleDateString(),
           target: '/doctor/follow-up',
-          kind: 'followup',
         });
       });
 
-    // Sort: unread first
     return list.sort((a, b) => {
       const aRead = readIds.includes(a.id);
       const bRead = readIds.includes(b.id);
@@ -221,7 +190,6 @@ export default function OverviewPage() {
     localStorage.setItem('mamacare_read_notifs', JSON.stringify(ids));
   };
 
-  // ---- Greeting + labels ----
   const getGreeting = () => {
     const hour = new Date().getHours();
     if (hour < 12) return 'Good morning';
@@ -261,40 +229,9 @@ export default function OverviewPage() {
   return (
     <div className="min-h-screen bg-[#E8F0EE] p-4 md:p-6 -m-4 md:-m-8">
       <div className="max-w-[1600px] mx-auto">
-        {/* TOP BAR */}
-        <div className="bg-white rounded-2xl p-3 mb-6 flex items-center justify-between shadow-sm">
-          <div className="flex items-center gap-3 flex-wrap">
-            <Link to="/doctor/dashboard" className="flex items-center gap-2">
-              <img src="/mamacare-logo.png" alt="MamaCare+" className="w-9 h-9 object-contain" />
-            </Link>
-            <Link
-              to="/doctor/dashboard"
-              className="px-4 py-2 rounded-full text-sm font-medium bg-[#00765d] text-white shadow-sm"
-            >
-              Dashboard
-            </Link>
-            <Link
-              to="/doctor/appointments"
-              className="px-4 py-2 rounded-full text-sm font-medium border border-[#00765d] text-[#00765d] hover:bg-[#00765d]/5"
-            >
-              Appointments
-            </Link>
-            <Link
-              to="/doctor/messages"
-              className="px-4 py-2 rounded-full text-sm font-medium border border-[#00765d] text-[#00765d] hover:bg-[#00765d]/5"
-            >
-              Communication
-            </Link>
-            <Link
-              to="/doctor/attendance"
-              className="px-4 py-2 rounded-full text-sm font-medium border border-[#00765d] text-[#00765d] hover:bg-[#00765d]/5 leading-tight"
-            >
-              Attendance and<br />Follow up
-            </Link>
-          </div>
-
+        {/* HEADER ROW — search + bell */}
+        <div className="bg-white rounded-2xl p-3 mb-6 flex items-center justify-end shadow-sm">
           <div className="flex items-center gap-3">
-            {/* SEARCH — now wired to filter */}
             <div className="relative hidden md:block">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={16} />
               <input
@@ -302,7 +239,7 @@ export default function OverviewPage() {
                 placeholder="Search patients, appointments..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="pl-9 pr-9 py-2 border border-gray-200 rounded-full text-sm w-52 focus:outline-none focus:ring-2 focus:ring-[#00765d]/30"
+                className="pl-9 pr-9 py-2 border border-gray-200 rounded-full text-sm w-64 focus:outline-none focus:ring-2 focus:ring-[#00765d]/30"
               />
               {searchQuery && (
                 <button
@@ -315,7 +252,6 @@ export default function OverviewPage() {
               )}
             </div>
 
-            {/* NOTIFICATION BELL — wired with dropdown */}
             <div className="relative" ref={dropdownRef}>
               <button
                 onClick={() => setIsNotificationsOpen((v) => !v)}
@@ -382,7 +318,6 @@ export default function OverviewPage() {
 
         {/* MAIN GRID */}
         <div className="grid grid-cols-1 lg:grid-cols-[1fr_360px] gap-6">
-          {/* LEFT — main content */}
           <div className="space-y-6">
             <div>
               <p className="text-xs text-gray-500 uppercase tracking-wider mb-1">Dashboard</p>
@@ -395,83 +330,49 @@ export default function OverviewPage() {
               </div>
             ) : (
               <>
-                {/* STAT CARDS + SCHEDULE ROW */}
-                <div className="grid grid-cols-1 md:grid-cols-[1fr_1fr_320px] gap-5">
-                  <div className="grid grid-cols-2 gap-4">
-                    <div className="bg-[#00765d] text-white rounded-2xl p-5 flex flex-col justify-between min-h-[140px]">
-                      <div className="w-8 h-8 bg-white/20 rounded-full flex items-center justify-center">
-                        <Users size={16} />
-                      </div>
-                      <div>
-                        <p className="text-xs opacity-80 mb-1">Total Mothers</p>
-                        <p className="text-3xl font-bold">{patients.length}</p>
-                      </div>
+                {/* 4 stat cards — 2x2 */}
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                  <div className="bg-[#00765d] text-white rounded-2xl p-5 flex flex-col justify-between min-h-[140px]">
+                    <div className="w-8 h-8 bg-white/20 rounded-full flex items-center justify-center">
+                      <Users size={16} />
                     </div>
-                    <div className="bg-[#00765d] text-white rounded-2xl p-5 flex flex-col justify-between min-h-[140px]">
-                      <div className="w-8 h-8 bg-white/20 rounded-full flex items-center justify-center">
-                        <Calendar size={16} />
-                      </div>
-                      <div>
-                        <p className="text-xs opacity-80 mb-1">Appointments Today</p>
-                        <p className="text-3xl font-bold">{todaysAppointments.length}</p>
-                      </div>
-                    </div>
-                    <div className="bg-[#00765d] text-white rounded-2xl p-5 flex flex-col justify-between min-h-[140px]">
-                      <div className="w-8 h-8 bg-white/20 rounded-full flex items-center justify-center">
-                        <AlertTriangle size={16} />
-                      </div>
-                      <div>
-                        <p className="text-xs opacity-80 mb-1">Missed Appointments</p>
-                        <p className="text-3xl font-bold">
-                          {String(missedCount).padStart(2, '0')}
-                        </p>
-                      </div>
-                    </div>
-                    <div className="bg-[#00765d] text-white rounded-2xl p-5 flex flex-col justify-between min-h-[140px]">
-                      <div className="w-8 h-8 bg-white/20 rounded-full flex items-center justify-center">
-                        <Clock size={16} />
-                      </div>
-                      <div>
-                        <p className="text-xs opacity-80 mb-1">Pending follow-up</p>
-                        <p className="text-3xl font-bold">{pendingFollowUps}</p>
-                      </div>
+                    <div>
+                      <p className="text-xs opacity-80 mb-1">Total Mothers</p>
+                      <p className="text-3xl font-bold">{patients.length}</p>
                     </div>
                   </div>
-
-                  {/* Doctor's Schedule */}
-                  <div className="bg-[#E29A6A] rounded-2xl p-4 flex flex-col">
-                    <h3 className="font-bold text-gray-900 mb-3 text-sm">Doctor's Schedule</h3>
-                    <div className="space-y-2 flex-1">
-                      {scheduleList.slice(0, 4).map((w: any) => (
-                        <div
-                          key={w._id}
-                          className="bg-white rounded-lg px-3 py-2 flex items-center justify-between"
-                        >
-                          <span className="text-xs font-medium text-gray-800">
-                            {w.user?.fullName ? `Dr. ${w.user.fullName}` : 'Doctor'}
-                          </span>
-                          <span
-                            className={`text-[10px] font-bold px-2 py-0.5 rounded ${
-                              w.availabilityStatus === 'UNAVAILABLE'
-                                ? 'bg-gray-100 text-gray-600'
-                                : 'bg-[#00765d] text-white'
-                            }`}
-                          >
-                            {w.availabilityStatus === 'UNAVAILABLE' ? 'Unavailable' : 'Available'}
-                          </span>
-                        </div>
-                      ))}
+                  <div className="bg-[#00765d] text-white rounded-2xl p-5 flex flex-col justify-between min-h-[140px]">
+                    <div className="w-8 h-8 bg-white/20 rounded-full flex items-center justify-center">
+                      <Calendar size={16} />
                     </div>
-                    <Link
-                      to="/doctor/availability"
-                      className="text-center text-xs font-medium text-gray-800 hover:underline mt-3"
-                    >
-                      See all
-                    </Link>
+                    <div>
+                      <p className="text-xs opacity-80 mb-1">Appointments Today</p>
+                      <p className="text-3xl font-bold">{todaysAppointments.length}</p>
+                    </div>
+                  </div>
+                  <div className="bg-[#00765d] text-white rounded-2xl p-5 flex flex-col justify-between min-h-[140px]">
+                    <div className="w-8 h-8 bg-white/20 rounded-full flex items-center justify-center">
+                      <AlertTriangle size={16} />
+                    </div>
+                    <div>
+                      <p className="text-xs opacity-80 mb-1">Missed Appointments</p>
+                      <p className="text-3xl font-bold">
+                        {String(missedCount).padStart(2, '0')}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="bg-[#00765d] text-white rounded-2xl p-5 flex flex-col justify-between min-h-[140px]">
+                    <div className="w-8 h-8 bg-white/20 rounded-full flex items-center justify-center">
+                      <Clock size={16} />
+                    </div>
+                    <div>
+                      <p className="text-xs opacity-80 mb-1">Pending follow-up</p>
+                      <p className="text-3xl font-bold">{pendingFollowUps}</p>
+                    </div>
                   </div>
                 </div>
 
-                {/* UPCOMING + FOLLOW-UP OVERVIEW ROW */}
+                {/* Upcoming + Follow-up overview */}
                 <div className="grid grid-cols-1 md:grid-cols-[1fr_320px] gap-5">
                   <div className="bg-[#004D40] text-white rounded-2xl p-5">
                     <h3 className="font-bold text-sm mb-3">Upcoming Appointments</h3>
@@ -516,7 +417,6 @@ export default function OverviewPage() {
                     )}
                   </div>
 
-                  {/* Follow-up overview */}
                   <div className="bg-[#E29A6A] rounded-2xl p-4 flex flex-col">
                     <h3 className="font-bold text-gray-900 text-sm mb-3 text-center">
                       Follow-up overview
@@ -556,7 +456,7 @@ export default function OverviewPage() {
             )}
           </div>
 
-          {/* RIGHT — Patients list panel */}
+          {/* Patients list */}
           <div className="bg-[#004D40] text-white rounded-2xl p-5">
             <div className="flex items-center justify-between mb-4">
               <h3 className="font-bold text-sm">Patients</h3>

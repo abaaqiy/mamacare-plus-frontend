@@ -7,6 +7,7 @@ import DashboardLayout from './layouts/DashboardLayout';
 import ProtectedRoute from './components/ProtectedRoute';
 
 // Public Pages
+import SplashPage from './pages/SplashPage';
 import LoginPage from './pages/LoginPage';
 import SignUpPage from './pages/SignUpPage';
 import VerifyOtpPage from './pages/VerifyOtpPage';
@@ -39,13 +40,18 @@ function App() {
     <>
       <Toaster position="top-center" richColors />
       <Routes>
+        {/* Splash on first load */}
+        <Route path="/" element={<SplashPage />} />
+
         {/* Public Routes */}
-        <Route path="/" element={<LoginPage />} />
+        <Route path="/login" element={<LoginPage />} />
         <Route path="/patient/signup" element={<SignUpPage />} />
         <Route path="/doctor/signup" element={<SignUpPage />} />
         <Route path="/verify-otp" element={<VerifyOtpPage />} />
         <Route path="/forgot-password" element={<ForgotPasswordPage />} />
         <Route path="/reset-password" element={<ResetPasswordPage />} />
+        <Route path="/" element={<SplashPage />} />
+        <Route path="/login" element={<LoginPage />} />
 
         {/* Patient Routes */}
         <Route

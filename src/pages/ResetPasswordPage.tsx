@@ -1,10 +1,11 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useNavigate, useLocation, Link } from 'react-router-dom';
 import { Loader2, ShieldCheck, KeyRound } from 'lucide-react';
 import { toast } from 'sonner';
 import logo from '../assets/mamacare-logo.png';
 import axiosClient from '../api/axiosClient';
 import PasswordInput from '../components/PasswordInput';
+import OtpInput, { type OtpInputHandle } from '../components/OtpInput';
 import { validatePassword } from '../utils/passwordPolicy';
 
 export default function ResetPasswordPage() {
@@ -16,6 +17,7 @@ export default function ResetPasswordPage() {
   const [newPassword, setNewPassword] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState('');
+  const otpRef = useRef<OtpInputHandle>(null);
 
   useEffect(() => {
     const stateEmail = (location.state as any)?.email;
@@ -27,10 +29,10 @@ export default function ResetPasswordPage() {
       return;
     }
     setEmail(resolved);
+    setTimeout(() => otpRef.current?.focus(), 100);
   }, [location.state, navigate]);
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const submitReset = async () => {
     setError('');
 
     if (otp.length !== 6) {
@@ -48,7 +50,7 @@ export default function ResetPasswordPage() {
       await axiosClient.post('/auth/reset-password', { email, otp, newPassword });
       sessionStorage.removeItem('reset_email');
       toast.success('Password reset successful. Please log in.');
-      navigate('/');
+      navigate('/login');
     } catch (err: any) {
       const msg = err.response?.data?.message || 'Failed to reset password.';
       setError(msg);
@@ -56,6 +58,11 @@ export default function ResetPasswordPage() {
     } finally {
       setIsSubmitting(false);
     }
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await submitReset();
   };
 
   return (
@@ -77,20 +84,13 @@ export default function ResetPasswordPage() {
         )}
 
         <form onSubmit={handleSubmit} className="space-y-4">
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">Reset code</label>
-            <input
-              type="text"
-              inputMode="numeric"
-              maxLength={6}
-              value={otp}
-              onChange={(e) => setOtp(e.target.value.replace(/\D/g, ''))}
-              placeholder="000000"
-              className="w-full text-center text-2xl tracking-[0.5em] font-bold px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-mamacare-dark"
-              autoFocus
-              required
-            />
-          </div>
+          <OtpInput
+            ref={otpRef}
+            value={otp}
+            onChange={setOtp}
+            label="Reset code"
+            disabled={isSubmitting}
+          />
 
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">New Password</label>
@@ -104,7 +104,7 @@ export default function ResetPasswordPage() {
 
           <button
             type="submit"
-            disabled={isSubmitting}
+            disabled={isSubmitting || otp.length !== 6}
             className="w-full bg-mamacare-dark text-white font-bold py-3 rounded-xl flex items-center justify-center gap-2 disabled:opacity-50"
           >
             {isSubmitting ? <Loader2 className="animate-spin" size={18} /> : <ShieldCheck size={18} />}

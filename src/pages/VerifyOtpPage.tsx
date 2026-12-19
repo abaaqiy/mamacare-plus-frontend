@@ -1,9 +1,10 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { Loader2, ShieldCheck, Mail } from 'lucide-react';
 import { toast } from 'sonner';
 import logo from '../assets/mamacare-logo.png';
 import axiosClient from '../api/axiosClient';
+import OtpInput, { type OtpInputHandle } from '../components/OtpInput';
 
 export default function VerifyOtpPage() {
   const navigate = useNavigate();
@@ -14,13 +15,14 @@ export default function VerifyOtpPage() {
   const [isVerifying, setIsVerifying] = useState(false);
   const [isResending, setIsResending] = useState(false);
   const [error, setError] = useState('');
+  const otpRef = useRef<OtpInputHandle>(null);
 
   useEffect(() => {
     const stateData = (location.state as any) || {};
     const storedPurpose = sessionStorage.getItem('otp_purpose');
     if (storedPurpose !== 'SIGNUP') {
       toast.error('No pending verification found.');
-      navigate('/', { replace: true });
+      navigate('/login', { replace: true });
       return;
     }
     const resolvedEmail = stateData.email || sessionStorage.getItem('otp_email') || '';
@@ -30,24 +32,25 @@ export default function VerifyOtpPage() {
       return;
     }
     setEmail(resolvedEmail);
+    // Auto-focus the first empty box after mount
+    setTimeout(() => otpRef.current?.focus(), 100);
   }, [location.state, navigate]);
 
-  const handleVerify = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const submitOtp = async (code: string) => {
     setError('');
-    if (otp.length !== 6) {
+    if (code.length !== 6) {
       setError('Please enter the 6-digit code.');
       return;
     }
 
     setIsVerifying(true);
     try {
-      await axiosClient.post('/auth/verify-signup', { email, otp });
+      await axiosClient.post('/auth/verify-signup', { email, otp: code });
       sessionStorage.removeItem('otp_email');
       sessionStorage.removeItem('otp_purpose');
       sessionStorage.removeItem('otp_signup_payload');
       toast.success('Email verified! You can now log in.');
-      navigate('/');
+      navigate('/login');
     } catch (err: any) {
       const msg = err.response?.data?.message || 'Verification failed.';
       setError(msg);
@@ -55,6 +58,11 @@ export default function VerifyOtpPage() {
     } finally {
       setIsVerifying(false);
     }
+  };
+
+  const handleVerify = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await submitOtp(otp);
   };
 
   const handleResend = async () => {
@@ -67,6 +75,8 @@ export default function VerifyOtpPage() {
       }
       await axiosClient.post('/auth/register', JSON.parse(payload));
       toast.success('A new code has been sent.');
+      setOtp('');
+      setTimeout(() => otpRef.current?.focus(), 100);
     } catch (err: any) {
       toast.error(err.response?.data?.message || 'Failed to resend code.');
     } finally {
@@ -93,24 +103,18 @@ export default function VerifyOtpPage() {
         )}
 
         <form onSubmit={handleVerify} className="space-y-4">
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">Verification code</label>
-            <input
-              type="text"
-              inputMode="numeric"
-              maxLength={6}
-              value={otp}
-              onChange={(e) => setOtp(e.target.value.replace(/\D/g, ''))}
-              placeholder="000000"
-              className="w-full text-center text-2xl tracking-[0.5em] font-bold px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-mamacare-dark"
-              autoFocus
-              required
-            />
-          </div>
+          <OtpInput
+            ref={otpRef}
+            value={otp}
+            onChange={setOtp}
+            onComplete={submitOtp}
+            label="Verification code"
+            disabled={isVerifying}
+          />
 
           <button
             type="submit"
-            disabled={isVerifying}
+            disabled={isVerifying || otp.length !== 6}
             className="w-full bg-mamacare-dark text-white font-bold py-3 rounded-xl flex items-center justify-center gap-2 disabled:opacity-50"
           >
             {isVerifying ? <Loader2 className="animate-spin" size={18} /> : <ShieldCheck size={18} />}

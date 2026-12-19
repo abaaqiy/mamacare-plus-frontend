@@ -62,7 +62,7 @@ export default function PatientLayout() {
     disconnectSocket();
     localStorage.removeItem('mamacare_token');
     localStorage.removeItem('mamacare_user');
-    navigate('/');
+    navigate('/login');
   };
 
   const displayName = user.fullName || 'Patient';

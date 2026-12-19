@@ -136,7 +136,7 @@ export default function DashboardLayout() {
     disconnectSocket();
     localStorage.removeItem('mamacare_token');
     localStorage.removeItem('mamacare_user');
-    navigate('/');
+    navigate('/login');
   };
 
   const displayName = user.fullName || 'User';

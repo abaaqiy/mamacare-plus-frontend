@@ -63,7 +63,7 @@ export default function ForgotPasswordPage() {
 
         <p className="mt-6 text-center text-sm text-gray-500">
           Remembered it?{' '}
-          <Link to="/" className="text-mamacare-dark font-semibold hover:underline">
+          <Link to="/login" className="text-mamacare-dark font-semibold hover:underline">
             Back to login
           </Link>
         </p>
