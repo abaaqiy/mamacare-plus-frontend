@@ -1,6 +1,9 @@
 import { useState, useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
-import { Building2, Stethoscope, Plus, Loader2, CheckCircle2, Activity, X, Pencil, Trash2, Users } from 'lucide-react';
+import {
+  Building2, Stethoscope, Plus, Loader2, CheckCircle2, Activity, X, Pencil, Trash2,
+  Users, UserCheck, UserX, ShieldAlert, ListChecks, Power, PowerOff,
+} from 'lucide-react';
 import { toast } from 'sonner';
 import {
   getFacilities, createFacility, updateFacility, deleteFacility,
@@ -69,7 +72,7 @@ export default function AdminDashboard() {
     setIsLoading(true);
     try {
       const results = await Promise.allSettled([
-        getFacilities(true),   // <-- includeInactive=true so admin sees all
+        getFacilities(true),
         getHealthcareWorkers(),
         getAllMothers(),
       ]);
@@ -88,7 +91,29 @@ export default function AdminDashboard() {
     }
   };
 
-  // ---------- FACILITY LOGIC ----------
+  // ---------- DERIVED STATS ----------
+  const totalFacilities = facilities.length;
+  const activeFacilities = facilities.filter((f: any) => f.isActive).length;
+  const deactivatedFacilities = facilities.filter((f: any) => !f.isActive).length;
+
+  const totalWorkers = workers.length;
+  const activeWorkers = workers.filter((w: any) => w.user?.isActive).length;
+  const verifiedWorkers = workers.filter((w: any) => w.isVerified).length;
+
+  const totalPatients = mothers.length;
+  const assignedPatients = mothers.filter((m: any) => m.facility).length;
+  const unassignedPatients = mothers.filter((m: any) => !m.facility).length;
+
+  // Per-facility patient counts
+  const facilityCounts = facilities.map((f: any) => {
+    const count = mothers.filter((m: any) => {
+      const mFacility = m.facility?._id || m.facility;
+      return String(mFacility) === String(f._id);
+    }).length;
+    return { facility: f, count };
+  });
+
+  // ---------- FACILITY ----------
   const openFacilityModal = (facility?: any) => {
     if (facility) {
       setEditingFacilityId(facility._id);
@@ -158,7 +183,7 @@ export default function AdminDashboard() {
     });
   };
 
-  // ---------- WORKER LOGIC ----------
+  // ---------- WORKER ----------
   const openEditWorkerModal = (worker: any) => {
     setEditingWorkerId(worker._id);
     setEditWorkerForm({
@@ -212,7 +237,7 @@ export default function AdminDashboard() {
     });
   };
 
-  // ---------- PATIENT LOGIC ----------
+  // ---------- PATIENT ----------
   const handleDeleteMother = async (id: string) => {
     toast('Delete this patient permanently?', {
       action: {
@@ -270,41 +295,166 @@ export default function AdminDashboard() {
         </div>
       )}
 
-      {/* OVERVIEW TAB */}
+      {/* ===================== OVERVIEW TAB ===================== */}
       {activeTab === 'overview' && (
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 md:gap-6">
-          <div className="bg-white p-6 rounded-2xl border border-gray-100 shadow-sm">
-            <div className="w-12 h-12 rounded-full bg-mamacare-dark/10 flex items-center justify-center text-mamacare-dark mb-4">
-              <Building2 size={24} />
+        <div className="space-y-6">
+          {/* STAT CARDS — 7 cards */}
+          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
+            {/* Total Facilities */}
+            <div className="bg-white p-5 rounded-2xl border border-gray-100 shadow-sm">
+              <div className="w-11 h-11 rounded-full bg-mamacare-dark/10 flex items-center justify-center text-mamacare-dark mb-3">
+                <Building2 size={22} />
+              </div>
+              <p className="text-sm font-medium text-gray-500">Total Facilities</p>
+              <p className="text-3xl font-bold text-gray-900 mt-1">
+                {isLoading ? '-' : totalFacilities}
+              </p>
+              <p className="text-xs text-gray-400 mt-1">
+                {activeFacilities} active · {deactivatedFacilities} deactivated
+              </p>
             </div>
-            <p className="text-sm font-medium text-gray-500">Total Facilities</p>
-            <p className="text-3xl font-bold text-gray-900 mt-1">
-              {isLoading ? '-' : facilities.length}
-            </p>
+
+            {/* Active Facilities */}
+            <div className="bg-white p-5 rounded-2xl border border-gray-100 shadow-sm">
+              <div className="w-11 h-11 rounded-full bg-green-50 flex items-center justify-center text-green-600 mb-3">
+                <Power size={22} />
+              </div>
+              <p className="text-sm font-medium text-gray-500">Active Facilities</p>
+              <p className="text-3xl font-bold text-green-600 mt-1">
+                {isLoading ? '-' : activeFacilities}
+              </p>
+              <p className="text-xs text-gray-400 mt-1">Currently operating</p>
+            </div>
+
+            {/* Deactivated Facilities */}
+            <div className="bg-white p-5 rounded-2xl border border-gray-100 shadow-sm">
+              <div className="w-11 h-11 rounded-full bg-red-50 flex items-center justify-center text-red-500 mb-3">
+                <PowerOff size={22} />
+              </div>
+              <p className="text-sm font-medium text-gray-500">Deactivated Facilities</p>
+              <p className="text-3xl font-bold text-red-500 mt-1">
+                {isLoading ? '-' : deactivatedFacilities}
+              </p>
+              <p className="text-xs text-gray-400 mt-1">Inactive or closed</p>
+            </div>
+
+            {/* Total Workers */}
+            <div className="bg-white p-5 rounded-2xl border border-gray-100 shadow-sm">
+              <div className="w-11 h-11 rounded-full bg-mamacare-light/20 flex items-center justify-center text-mamacare-light mb-3">
+                <Stethoscope size={22} />
+              </div>
+              <p className="text-sm font-medium text-gray-500">Total Workers</p>
+              <p className="text-3xl font-bold text-gray-900 mt-1">
+                {isLoading ? '-' : totalWorkers}
+              </p>
+              <p className="text-xs text-gray-400 mt-1">
+                {activeWorkers} active · {verifiedWorkers} verified
+              </p>
+            </div>
+
+            {/* Total Patients */}
+            <div className="bg-white p-5 rounded-2xl border border-gray-100 shadow-sm">
+              <div className="w-11 h-11 rounded-full bg-blue-50 flex items-center justify-center text-blue-500 mb-3">
+                <Users size={22} />
+              </div>
+              <p className="text-sm font-medium text-gray-500">Total Patients</p>
+              <p className="text-3xl font-bold text-gray-900 mt-1">
+                {isLoading ? '-' : totalPatients}
+              </p>
+              <p className="text-xs text-gray-400 mt-1">Registered mothers</p>
+            </div>
+
+            {/* Assigned Patients */}
+            <div className="bg-white p-5 rounded-2xl border border-gray-100 shadow-sm">
+              <div className="w-11 h-11 rounded-full bg-green-50 flex items-center justify-center text-green-600 mb-3">
+                <UserCheck size={22} />
+              </div>
+              <p className="text-sm font-medium text-gray-500">Assigned Patients</p>
+              <p className="text-3xl font-bold text-gray-900 mt-1">
+                {isLoading ? '-' : assignedPatients}
+              </p>
+              <p className="text-xs text-gray-400 mt-1">Linked to a facility</p>
+            </div>
+
+            {/* Unassigned Patients */}
+            <div className="bg-white p-5 rounded-2xl border border-gray-100 shadow-sm">
+              <div className="w-11 h-11 rounded-full bg-orange-50 flex items-center justify-center text-orange-500 mb-3">
+                <UserX size={22} />
+              </div>
+              <p className="text-sm font-medium text-gray-500">Unassigned Patients</p>
+              <p className="text-3xl font-bold text-gray-900 mt-1">
+                {isLoading ? '-' : unassignedPatients}
+              </p>
+              <p className="text-xs text-gray-400 mt-1">No facility yet</p>
+            </div>
           </div>
-          <div className="bg-white p-6 rounded-2xl border border-gray-100 shadow-sm">
-            <div className="w-12 h-12 rounded-full bg-mamacare-light/20 flex items-center justify-center text-mamacare-light mb-4">
-              <Stethoscope size={24} />
+
+          {/* SYSTEM STATUS + FACILITY ASSIGNMENT SUMMARY */}
+          <div className="grid grid-cols-1 lg:grid-cols-[320px_1fr] gap-4">
+            <div className="bg-mamacare-dark p-6 rounded-2xl shadow-md text-white flex flex-col justify-between min-h-[160px]">
+              <div className="w-11 h-11 rounded-full bg-white/20 flex items-center justify-center">
+                <Activity size={22} />
+              </div>
+              <div>
+                <p className="text-sm font-medium opacity-80">System Status</p>
+                <p className="text-xl font-bold mt-1 flex items-center gap-2">
+                  <span className="w-3 h-3 bg-green-400 rounded-full animate-pulse"></span>{' '}
+                  Operational
+                </p>
+              </div>
             </div>
-            <p className="text-sm font-medium text-gray-500">Total Workers</p>
-            <p className="text-3xl font-bold text-gray-900 mt-1">
-              {isLoading ? '-' : workers.length}
-            </p>
-          </div>
-          <div className="bg-mamacare-dark p-6 rounded-2xl shadow-md text-white">
-            <div className="w-12 h-12 rounded-full bg-white/20 flex items-center justify-center text-white mb-4">
-              <Activity size={24} />
+
+            <div className="bg-white p-5 rounded-2xl border border-gray-100 shadow-sm">
+              <div className="flex items-center gap-2 mb-4">
+                <ListChecks size={18} className="text-mamacare-dark" />
+                <h2 className="font-bold text-gray-800">Patients per Facility</h2>
+              </div>
+
+              {isLoading ? (
+                <div className="p-6 flex justify-center">
+                  <Loader2 className="animate-spin text-mamacare-dark" size={24} />
+                </div>
+              ) : facilityCounts.length === 0 ? (
+                <p className="text-sm text-gray-400">No facilities yet.</p>
+              ) : (
+                <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
+                  {facilityCounts
+                    .sort((a, b) => b.count - a.count)
+                    .map(({ facility, count }) => {
+                      const maxCount = Math.max(...facilityCounts.map((f) => f.count), 1);
+                      const pct = (count / maxCount) * 100;
+                      return (
+                        <div key={facility._id} className="flex items-center gap-3">
+                          <div className="w-32 md:w-44 truncate text-sm text-gray-700 flex items-center gap-1.5">
+                            {facility.name}
+                            {!facility.isActive && (
+                              <span className="text-[10px] font-semibold text-red-500 bg-red-50 px-1.5 py-0.5 rounded">
+                                Inactive
+                              </span>
+                            )}
+                          </div>
+                          <div className="flex-1 h-2 bg-gray-100 rounded-full overflow-hidden">
+                            <div
+                              className={`h-full rounded-full ${
+                                facility.isActive ? 'bg-mamacare-dark' : 'bg-red-400'
+                              }`}
+                              style={{ width: `${pct}%` }}
+                            />
+                          </div>
+                          <div className="w-10 text-right text-sm font-semibold text-gray-700">
+                            {count}
+                          </div>
+                        </div>
+                      );
+                    })}
+                </div>
+              )}
             </div>
-            <p className="text-sm font-medium opacity-80">System Status</p>
-            <p className="text-xl font-bold mt-1 flex items-center gap-2">
-              <span className="w-3 h-3 bg-green-400 rounded-full animate-pulse"></span>{' '}
-              Operational
-            </p>
           </div>
         </div>
       )}
 
-      {/* FACILITIES TAB */}
+      {/* ===================== FACILITIES TAB ===================== */}
       {activeTab === 'facilities' && (
         <div className="space-y-4">
           <div className="flex justify-end">
@@ -386,7 +536,7 @@ export default function AdminDashboard() {
         </div>
       )}
 
-      {/* WORKERS TAB */}
+      {/* ===================== WORKERS TAB ===================== */}
       {activeTab === 'workers' && (
         <div className="space-y-4">
           <div className="bg-blue-50 border border-blue-100 text-blue-700 px-4 py-3 rounded-lg text-sm flex items-start gap-2">
@@ -421,9 +571,7 @@ export default function AdminDashboard() {
                             <p className="font-medium text-gray-800">
                               {w.user?.fullName || 'Unknown'}
                             </p>
-                            <p className="text-xs text-gray-500">
-                              {w.user?.email || '—'}
-                            </p>
+                            <p className="text-xs text-gray-500">{w.user?.email || '—'}</p>
                           </div>
                         </td>
                         <td className="px-4 md:px-6 py-4 text-gray-600">
@@ -472,13 +620,13 @@ export default function AdminDashboard() {
         </div>
       )}
 
-      {/* PATIENTS TAB */}
+      {/* ===================== PATIENTS TAB ===================== */}
       {activeTab === 'patients' && (
         <div className="space-y-4">
           <div className="bg-blue-50 border border-blue-100 text-blue-700 px-4 py-3 rounded-lg text-sm flex items-start gap-2">
             <Users size={16} className="mt-0.5 shrink-0" />
             <div>
-              Patients self-register from the login page. Use this view to monitor them, assign a facility, or remove accounts if needed.
+              Patients self-register from the login page. Use this view to monitor them, or remove accounts if needed.
             </div>
           </div>
 
@@ -510,9 +658,7 @@ export default function AdminDashboard() {
                             <span className="truncate">{m.fullName}</span>
                           </div>
                         </td>
-                        <td className="px-4 md:px-6 py-4 text-gray-600">
-                          {m.email}
-                        </td>
+                        <td className="px-4 md:px-6 py-4 text-gray-600">{m.email}</td>
                         <td className="px-4 md:px-6 py-4 text-gray-600 text-xs">
                           {m.city && m.state ? `${m.city}, ${m.state}` : '—'}
                         </td>
@@ -550,7 +696,7 @@ export default function AdminDashboard() {
         </div>
       )}
 
-      {/* FACILITY MODAL */}
+      {/* ===================== FACILITY MODAL ===================== */}
       {isFacilityModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
           <div
@@ -574,17 +720,13 @@ export default function AdminDashboard() {
                 type="text"
                 placeholder="Facility Name"
                 value={facilityForm.name}
-                onChange={(e) =>
-                  setFacilityForm({ ...facilityForm, name: e.target.value })
-                }
+                onChange={(e) => setFacilityForm({ ...facilityForm, name: e.target.value })}
                 className="w-full px-4 py-2 border rounded-lg"
                 required
               />
               <select
                 value={facilityForm.facilityType}
-                onChange={(e) =>
-                  setFacilityForm({ ...facilityForm, facilityType: e.target.value })
-                }
+                onChange={(e) => setFacilityForm({ ...facilityForm, facilityType: e.target.value })}
                 className="w-full px-4 py-2 border rounded-lg bg-white"
               >
                 <option value="HOSPITAL">Hospital</option>
@@ -636,9 +778,7 @@ export default function AdminDashboard() {
                 type="text"
                 placeholder="Phone"
                 value={facilityForm.phone}
-                onChange={(e) =>
-                  setFacilityForm({ ...facilityForm, phone: e.target.value })
-                }
+                onChange={(e) => setFacilityForm({ ...facilityForm, phone: e.target.value })}
                 className="w-full px-4 py-2 border rounded-lg"
                 required
               />
@@ -646,9 +786,7 @@ export default function AdminDashboard() {
                 type="email"
                 placeholder="Facility Email"
                 value={facilityForm.email}
-                onChange={(e) =>
-                  setFacilityForm({ ...facilityForm, email: e.target.value })
-                }
+                onChange={(e) => setFacilityForm({ ...facilityForm, email: e.target.value })}
                 className="w-full px-4 py-2 border rounded-lg"
                 required
               />
@@ -662,9 +800,7 @@ export default function AdminDashboard() {
                     type="email"
                     placeholder="Admin Email Address"
                     value={facilityForm.adminEmail}
-                    onChange={(e) =>
-                      setFacilityForm({ ...facilityForm, adminEmail: e.target.value })
-                    }
+                    onChange={(e) => setFacilityForm({ ...facilityForm, adminEmail: e.target.value })}
                     className="w-full px-4 py-2 border rounded-lg mb-2"
                     required
                   />
@@ -672,9 +808,7 @@ export default function AdminDashboard() {
                     type="text"
                     placeholder="Admin Password"
                     value={facilityForm.adminPassword}
-                    onChange={(e) =>
-                      setFacilityForm({ ...facilityForm, adminPassword: e.target.value })
-                    }
+                    onChange={(e) => setFacilityForm({ ...facilityForm, adminPassword: e.target.value })}
                     className="w-full px-4 py-2 border rounded-lg"
                     required
                   />
@@ -697,7 +831,7 @@ export default function AdminDashboard() {
         </div>
       )}
 
-      {/* EDIT WORKER MODAL */}
+      {/* ===================== EDIT WORKER MODAL ===================== */}
       {isEditWorkerModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
           <div
@@ -716,9 +850,7 @@ export default function AdminDashboard() {
             </div>
             <form onSubmit={handleUpdateWorker} className="space-y-4">
               <div>
-                <label className="block text-xs font-medium text-gray-600 mb-1">
-                  Full Name
-                </label>
+                <label className="block text-xs font-medium text-gray-600 mb-1">Full Name</label>
                 <input
                   type="text"
                   value={editWorkerForm.fullName}
@@ -730,9 +862,7 @@ export default function AdminDashboard() {
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-gray-600 mb-1">
-                  Phone
-                </label>
+                <label className="block text-xs font-medium text-gray-600 mb-1">Phone</label>
                 <input
                   type="text"
                   value={editWorkerForm.phone}
@@ -743,9 +873,7 @@ export default function AdminDashboard() {
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-gray-600 mb-1">
-                  Facility
-                </label>
+                <label className="block text-xs font-medium text-gray-600 mb-1">Facility</label>
                 <select
                   value={editWorkerForm.facilityId}
                   onChange={(e) =>
@@ -756,9 +884,7 @@ export default function AdminDashboard() {
                 >
                   <option value="">Select a facility...</option>
                   {facilities.map((f: any) => (
-                    <option key={f._id} value={f._id}>
-                      {f.name}
-                    </option>
+                    <option key={f._id} value={f._id}>{f.name}</option>
                   ))}
                 </select>
               </div>
@@ -769,10 +895,7 @@ export default function AdminDashboard() {
                 <select
                   value={editWorkerForm.professionalRole}
                   onChange={(e) =>
-                    setEditWorkerForm({
-                      ...editWorkerForm,
-                      professionalRole: e.target.value,
-                    })
+                    setEditWorkerForm({ ...editWorkerForm, professionalRole: e.target.value })
                   }
                   className="w-full px-4 py-2 border rounded-lg bg-white"
                 >
@@ -789,10 +912,7 @@ export default function AdminDashboard() {
                 <select
                   value={editWorkerForm.availabilityStatus}
                   onChange={(e) =>
-                    setEditWorkerForm({
-                      ...editWorkerForm,
-                      availabilityStatus: e.target.value,
-                    })
+                    setEditWorkerForm({ ...editWorkerForm, availabilityStatus: e.target.value })
                   }
                   className="w-full px-4 py-2 border rounded-lg bg-white"
                 >
@@ -805,10 +925,7 @@ export default function AdminDashboard() {
                   type="checkbox"
                   checked={editWorkerForm.isVerified}
                   onChange={(e) =>
-                    setEditWorkerForm({
-                      ...editWorkerForm,
-                      isVerified: e.target.checked,
-                    })
+                    setEditWorkerForm({ ...editWorkerForm, isVerified: e.target.checked })
                   }
                   className="w-4 h-4"
                 />
