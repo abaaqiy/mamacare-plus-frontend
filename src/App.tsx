@@ -16,6 +16,7 @@ import ResetPasswordPage from './pages/ResetPasswordPage';
 // Patient Pages
 import PatientDashboard from './pages/patient/PatientDashboard';
 import BookAppointment from './pages/BookAppointment';
+import BookingConfirmedPage from './pages/BookingConfirmedPage';
 import PatientMessages from './pages/patient/PatientMessages';
 import PatientProfile from './pages/patient/PatientProfile';
 import HealthRecords from './pages/patient/HealthRecords';
@@ -58,6 +59,7 @@ function App() {
           <Route index element={<Navigate to="/patient/dashboard" replace />} />
           <Route path="dashboard" element={<PatientDashboard />} />
           <Route path="book" element={<BookAppointment />} />
+          <Route path="booking-confirmed/:appointmentId" element={<BookingConfirmedPage />} />
           <Route path="find-doctor" element={<Navigate to="/patient/book" replace />} />
           <Route path="messages" element={<PatientMessages />} />
           <Route path="profile" element={<PatientProfile />} />

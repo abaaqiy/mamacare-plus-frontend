@@ -1,10 +1,9 @@
 import { useState, useEffect } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
-import { Loader2, ShieldAlert } from 'lucide-react';
+import { Eye, EyeOff, Loader2, ShieldAlert } from 'lucide-react';
 import { toast } from 'sonner';
 import logo from '../assets/mamacare-logo.png';
 import axiosClient from '../api/axiosClient';
-import PasswordInput from '../components/PasswordInput';
 import { validatePassword } from '../utils/passwordPolicy';
 
 const NIGERIAN_STATES = [
@@ -32,12 +31,15 @@ export default function SignUpPage() {
 
   const [citySuggestions, setCitySuggestions] = useState<string[]>([]);
   const [isFetchingCities, setIsFetchingCities] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [error, setError] = useState('');
   const [isLoading, setIsLoading] = useState(false);
 
+  // Block worker self-registration — workers must be onboarded by a Facility Admin
   if (!isPatient) {
     return (
-      <div className="min-h-screen bg-mamacare-bg flex items-center justify-center p-4">
+      <div className="min-h-screen bg-[#F4F7F6] flex items-center justify-center p-4">
         <div className="bg-white p-8 rounded-3xl shadow-lg text-center max-w-md w-full">
           <div className="w-16 h-16 bg-red-50 text-red-500 rounded-full flex items-center justify-center mx-auto mb-4">
             <ShieldAlert size={32} />
@@ -47,7 +49,10 @@ export default function SignUpPage() {
             Healthcare workers are now onboarded directly by their Facility Administrator.
             Please contact your clinic admin to get your login credentials.
           </p>
-          <Link to="/" className="w-full block bg-mamacare-dark text-white py-3 rounded-xl font-bold hover:bg-mamacare-dark/90">
+          <Link
+            to="/"
+            className="w-full block bg-[#00765d] text-white py-3 rounded-xl font-bold hover:bg-[#00654f]"
+          >
             Return to Login
           </Link>
         </div>
@@ -55,6 +60,7 @@ export default function SignUpPage() {
     );
   }
 
+  // Fetch city suggestions based on chosen state
   useEffect(() => {
     if (!formData.state) {
       setCitySuggestions([]);
@@ -102,7 +108,7 @@ export default function SignUpPage() {
 
     setIsLoading(true);
     try {
-      const payload: any = {
+      const payload = {
         fullName: formData.fullName,
         email: formData.email.trim(),
         password: formData.password,
@@ -110,7 +116,6 @@ export default function SignUpPage() {
         state: formData.state,
         city: formData.city,
       };
-      if (formData.phone.trim()) payload.phone = formData.phone.trim();
 
       const res = await axiosClient.post('/auth/register', payload);
 
@@ -118,7 +123,7 @@ export default function SignUpPage() {
       sessionStorage.setItem('otp_purpose', 'SIGNUP');
       sessionStorage.setItem('otp_signup_payload', JSON.stringify(payload));
 
-      toast.success('Verification code sent to your email.');
+      toast.success('Verification code sent! Check your email.');
       navigate('/verify-otp', {
         state: { email: res.data.email, purpose: 'SIGNUP' },
       });
@@ -132,129 +137,156 @@ export default function SignUpPage() {
   };
 
   return (
-    <div className="min-h-screen bg-mamacare-bg flex items-center justify-center p-4 sm:p-8">
-      <div className="flex flex-col lg:flex-row bg-white rounded-3xl shadow-[0_20px_50px_rgba(0,0,0,0.1)] w-full max-w-[1000px] overflow-hidden">
-        <div className="hidden lg:flex lg:w-[45%] bg-gradient-to-br from-mamacare-dark to-[#005548] p-12 flex-col items-center justify-center">
-          <div className="bg-white/95 p-8 rounded-full shadow-2xl mb-8">
-            <img src={logo} alt="MamaCare+" className="w-32 h-32 object-contain" />
+    <div className="min-h-screen bg-[#F4F7F6] flex items-center justify-center p-4 sm:p-8">
+      <div className="bg-white rounded-lg shadow-[0_8px_30px_rgba(0,0,0,0.08)] w-full max-w-[1100px] min-h-[640px] grid grid-cols-1 md:grid-cols-[42%_58%] overflow-hidden">
+
+        {/* LEFT — teal branding panel */}
+        <div className="hidden md:flex bg-[#006D5B] items-center justify-center p-10">
+          <div className="bg-white rounded-full w-52 h-52 flex items-center justify-center shadow-lg">
+            <img src={logo} alt="MamaCare+" className="w-40 h-40 object-contain" />
           </div>
-          <h2 className="text-white text-3xl font-bold text-center">Join MamaCare+</h2>
         </div>
 
-        <div className="w-full lg:w-[55%] p-8 sm:p-12 lg:p-16 flex flex-col justify-center">
-          <div className="mb-8">
-            <h1 className="text-3xl font-bold text-gray-900 mb-2">Create Account</h1>
-            <p className="text-gray-500 text-sm">Register as a patient to book appointments near you.</p>
-          </div>
-
-          {error && (
-            <div className="mb-4 p-3 bg-red-50 text-red-700 text-sm rounded-lg">{error}</div>
-          )}
-
-          <form onSubmit={handleSignUp} className="space-y-4">
-            <input
-              type="text"
-              placeholder="Full Name"
-              value={formData.fullName}
-              onChange={(e) => setFormData({ ...formData, fullName: e.target.value })}
-              className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl"
-              required
-            />
-            <input
-              type="email"
-              placeholder="Email Address"
-              value={formData.email}
-              onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-              className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl"
-              required
-            />
-            <div>
-              <input
-                type="tel"
-                placeholder="Phone Number (optional — for reminders)"
-                value={formData.phone}
-                onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
-                className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl"
-              />
-              <p className="text-xs text-gray-400 mt-1">
-                Optional. Used for appointment reminders and WhatsApp contact — never for verification.
-              </p>
-            </div>
-
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="block text-xs font-semibold text-gray-600 mb-1">State *</label>
-                <select
-                  value={formData.state}
-                  onChange={(e) => setFormData({ ...formData, state: e.target.value, city: '' })}
-                  className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl"
-                  required
-                >
-                  <option value="">Select state...</option>
-                  {NIGERIAN_STATES.map((s) => (
-                    <option key={s} value={s}>{s}</option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-gray-600 mb-1">City *</label>
-                <input
-                  type="text"
-                  placeholder={isFetchingCities ? 'Loading...' : 'e.g. Ikeja'}
-                  value={formData.city}
-                  onChange={(e) => setFormData({ ...formData, city: e.target.value })}
-                  list="city-suggestions"
-                  className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl"
-                  required
-                />
-                <datalist id="city-suggestions">
-                  {citySuggestions.map((c) => (
-                    <option key={c} value={c} />
-                  ))}
-                </datalist>
-              </div>
-            </div>
-            <p className="text-xs text-gray-400 -mt-2">
-              We use this to show you healthcare facilities near you when you book.
+        {/* RIGHT — form */}
+        <div className="flex flex-col justify-center p-8 sm:p-12 lg:p-16">
+          <div className="max-w-md w-full mx-auto">
+            <h1 className="text-2xl sm:text-3xl font-bold text-gray-900 mb-2">
+              Hello Sign up!
+            </h1>
+            <p className="text-sm text-gray-500 mb-6">
+              Enter your email and password
             </p>
 
-            <div>
-              <label className="block text-xs font-semibold text-gray-600 mb-1">Password *</label>
-              <PasswordInput
-                value={formData.password}
-                onChange={(v) => setFormData({ ...formData, password: v })}
-                context={{ email: formData.email, fullName: formData.fullName }}
-                placeholder="Password"
-              />
-            </div>
+            {error && (
+              <div className="mb-4 p-3 bg-red-50 text-red-700 text-sm rounded-md">{error}</div>
+            )}
 
-            <div>
-              <label className="block text-xs font-semibold text-gray-600 mb-1">Confirm Password *</label>
-              <input
-                type="password"
-                placeholder="Confirm password"
-                value={formData.confirmPassword}
-                onChange={(e) => setFormData({ ...formData, confirmPassword: e.target.value })}
-                className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl"
-                required
-              />
-            </div>
+            <form onSubmit={handleSignUp} className="space-y-4">
+              <div>
+                <label className="block text-sm font-semibold text-gray-800 mb-1.5">
+                  Username
+                </label>
+                <input
+                  type="text"
+                  value={formData.fullName}
+                  onChange={(e) => setFormData({ ...formData, fullName: e.target.value })}
+                  className="w-full px-4 py-2.5 bg-white border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[#006D5B] focus:border-[#006D5B] text-sm"
+                  required
+                />
+              </div>
 
-            <button
-              type="submit"
-              disabled={isLoading}
-              className="w-full bg-mamacare-dark text-white font-bold py-3.5 rounded-xl shadow-lg mt-4 disabled:opacity-70 flex items-center justify-center"
-            >
-              {isLoading ? <Loader2 className="animate-spin" size={20} /> : 'Sign Up'}
-            </button>
-          </form>
+              <div>
+                <label className="block text-sm font-semibold text-gray-800 mb-1.5">
+                  Email
+                </label>
+                <input
+                  type="email"
+                  value={formData.email}
+                  onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+                  className="w-full px-4 py-2.5 bg-white border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[#006D5B] focus:border-[#006D5B] text-sm"
+                  required
+                />
+              </div>
 
-          <p className="mt-8 text-center text-sm text-gray-600">
-            Already have an account?{' '}
-            <Link to="/" className="font-bold text-mamacare-dark hover:underline">
-              Log in
-            </Link>
-          </p>
+              <div>
+                <label className="block text-sm font-semibold text-gray-800 mb-1.5">
+                  Password
+                </label>
+                <div className="relative">
+                  <input
+                    type={showPassword ? 'text' : 'password'}
+                    value={formData.password}
+                    onChange={(e) => setFormData({ ...formData, password: e.target.value })}
+                    className="w-full px-4 py-2.5 bg-white border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[#006D5B] focus:border-[#006D5B] text-sm pr-10"
+                    required
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword(!showPassword)}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500 hover:text-gray-700"
+                  >
+                    {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-sm font-semibold text-gray-800 mb-1.5">
+                  Confirm password
+                </label>
+                <div className="relative">
+                  <input
+                    type={showConfirmPassword ? 'text' : 'password'}
+                    value={formData.confirmPassword}
+                    onChange={(e) => setFormData({ ...formData, confirmPassword: e.target.value })}
+                    className="w-full px-4 py-2.5 bg-white border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[#006D5B] focus:border-[#006D5B] text-sm pr-10"
+                    required
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowConfirmPassword(!showConfirmPassword)}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500 hover:text-gray-700"
+                  >
+                    {showConfirmPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                  </button>
+                </div>
+              </div>
+
+              {/* Location — required for facility booking filter */}
+              <div className="grid grid-cols-2 gap-3 pt-2">
+                <div>
+                  <label className="block text-sm font-semibold text-gray-800 mb-1.5">
+                    State
+                  </label>
+                  <select
+                    value={formData.state}
+                    onChange={(e) => setFormData({ ...formData, state: e.target.value, city: '' })}
+                    className="w-full px-4 py-2.5 bg-white border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[#006D5B] focus:border-[#006D5B] text-sm"
+                    required
+                  >
+                    <option value="">Select state...</option>
+                    {NIGERIAN_STATES.map((s) => (
+                      <option key={s} value={s}>{s}</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-sm font-semibold text-gray-800 mb-1.5">
+                    City
+                  </label>
+                  <input
+                    type="text"
+                    placeholder={isFetchingCities ? 'Loading...' : 'e.g. Ikeja'}
+                    value={formData.city}
+                    onChange={(e) => setFormData({ ...formData, city: e.target.value })}
+                    list="city-suggestions"
+                    className="w-full px-4 py-2.5 bg-white border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[#006D5B] focus:border-[#006D5B] text-sm"
+                    required
+                  />
+                  <datalist id="city-suggestions">
+                    {citySuggestions.map((c) => (
+                      <option key={c} value={c} />
+                    ))}
+                  </datalist>
+                </div>
+              </div>
+
+              <button
+                type="submit"
+                disabled={isLoading}
+                className="bg-[#00765d] hover:bg-[#00654f] text-white font-semibold py-2.5 px-10 rounded-md shadow-sm transition-colors disabled:opacity-60 flex items-center justify-center gap-2 mt-2"
+              >
+                {isLoading ? <Loader2 className="animate-spin" size={16} /> : 'Sign up'}
+              </button>
+            </form>
+
+            <p className="mt-8 text-center text-sm text-gray-700">
+              Already have a account?{' '}
+              <Link to="/" className="font-semibold text-[#2F6690] hover:underline">
+                Login
+              </Link>
+            </p>
+          </div>
         </div>
       </div>
     </div>

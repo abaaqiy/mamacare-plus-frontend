@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Eye, EyeOff, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -9,8 +9,18 @@ import { connectSocket } from '../api/socket';
 export default function LoginPage() {
   const navigate = useNavigate();
   const [formData, setFormData] = useState({ email: '', password: '' });
+  const [rememberMe, setRememberMe] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
+
+  // Restore saved email if "Remember Me" was previously used
+  useEffect(() => {
+    const saved = localStorage.getItem('mamacare_saved_email');
+    if (saved) {
+      setFormData((f) => ({ ...f, email: saved }));
+      setRememberMe(true);
+    }
+  }, []);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -22,16 +32,32 @@ export default function LoginPage() {
 
       localStorage.setItem('mamacare_token', token);
       localStorage.setItem('mamacare_user', JSON.stringify(user));
-      connectSocket();
 
+      // Remember Me: persist the email only (not the password) for next visit
+      if (rememberMe) {
+        localStorage.setItem('mamacare_saved_email', formData.email);
+      } else {
+        localStorage.removeItem('mamacare_saved_email');
+      }
+
+      connectSocket();
       toast.success(`Welcome back, ${user.fullName.split(' ')[0]}!`);
 
       switch (user.role) {
-        case 'MOTHER': navigate('/patient/dashboard'); break;
-        case 'HEALTH_WORKER': navigate('/doctor/dashboard'); break;
-        case 'FACILITY_ADMIN': navigate('/facility'); break;
-        case 'ADMIN': navigate('/admin'); break;
-        default: navigate('/');
+        case 'MOTHER':
+          navigate('/patient/dashboard');
+          break;
+        case 'HEALTH_WORKER':
+          navigate('/doctor/dashboard');
+          break;
+        case 'FACILITY_ADMIN':
+          navigate('/facility');
+          break;
+        case 'ADMIN':
+          navigate('/admin');
+          break;
+        default:
+          navigate('/');
       }
     } catch (err: any) {
       toast.error(err.response?.data?.message || 'Invalid email or password');
@@ -41,87 +67,100 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="min-h-screen bg-mamacare-bg flex items-center justify-center p-4 sm:p-8">
-      <div className="flex flex-col lg:flex-row bg-white rounded-3xl shadow-[0_20px_50px_rgba(0,0,0,0.1)] w-full max-w-[1000px] overflow-hidden">
-        <div className="hidden lg:flex lg:w-[45%] bg-gradient-to-br from-mamacare-dark to-[#005548] p-12 flex-col items-center justify-center">
-          <div className="bg-white/95 p-8 rounded-full shadow-2xl mb-8">
-            <img src={logo} alt="MamaCare+" className="w-32 h-32 object-contain" />
+    <div className="min-h-screen bg-[#F4F7F6] flex items-center justify-center p-4 sm:p-8">
+      <div className="bg-white rounded-lg shadow-[0_8px_30px_rgba(0,0,0,0.08)] w-full max-w-[1100px] min-h-[640px] grid grid-cols-1 md:grid-cols-[42%_58%] overflow-hidden">
+
+        {/* LEFT — teal branding panel */}
+        <div className="hidden md:flex bg-[#006D5B] items-center justify-center p-10">
+          <div className="bg-white rounded-full w-52 h-52 flex items-center justify-center shadow-lg">
+            <img src={logo} alt="MamaCare+" className="w-40 h-40 object-contain" />
           </div>
-          <h2 className="text-white text-4xl font-bold text-center">MamaCare+</h2>
-          <p className="text-white/80 text-center mt-4">
-            Connecting mothers with trusted healthcare professionals.
-          </p>
         </div>
 
-        <div className="w-full lg:w-[55%] p-8 sm:p-12 lg:p-16 flex flex-col justify-center">
-          <div className="mb-8">
-            <h1 className="text-3xl font-bold text-gray-900 mb-2">Welcome Back</h1>
-            <p className="text-gray-500 text-sm">Please enter your details to sign in.</p>
-          </div>
+        {/* RIGHT — form */}
+        <div className="flex flex-col justify-center p-8 sm:p-12 lg:p-16">
+          <div className="max-w-md w-full mx-auto">
+            <h1 className="text-2xl sm:text-3xl font-bold text-gray-900 mb-2">
+              Login to your account
+            </h1>
+            <p className="text-sm text-gray-500 mb-8 leading-relaxed">
+              Login to access your healthcare dashboard, Explore appointments, manage tasks and oversee patient records with ease
+            </p>
 
-          <form onSubmit={handleLogin} className="space-y-5">
-            <div>
-              <label className="block text-sm font-semibold text-gray-700 mb-1.5">
-                Email Address
-              </label>
-              <input
-                type="email"
-                placeholder="name@example.com"
-                value={formData.email}
-                onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-mamacare-dark"
-                required
-              />
-            </div>
-
-            <div>
-              <div className="flex justify-between items-center mb-1.5">
-                <label className="block text-sm font-semibold text-gray-700">Password</label>
-                <Link
-                  to="/forgot-password"
-                  className="text-xs font-semibold text-mamacare-dark hover:underline"
-                >
-                  Forgot password?
-                </Link>
-              </div>
-              <div className="relative">
+            <form onSubmit={handleLogin} className="space-y-5">
+              <div>
+                <label className="block text-sm font-semibold text-gray-800 mb-1.5">
+                  Email
+                </label>
                 <input
-                  type={showPassword ? 'text' : 'password'}
-                  placeholder="••••••••"
-                  value={formData.password}
-                  onChange={(e) => setFormData({ ...formData, password: e.target.value })}
-                  className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-mamacare-dark pr-12"
+                  type="email"
+                  value={formData.email}
+                  onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+                  className="w-full px-4 py-2.5 bg-white border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[#006D5B] focus:border-[#006D5B] text-sm"
                   required
                 />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
-                >
-                  {showPassword ? <EyeOff size={20} /> : <Eye size={20} />}
-                </button>
               </div>
-            </div>
 
-            <button
-              type="submit"
-              disabled={isLoading}
-              className="w-full flex items-center justify-center bg-mamacare-dark hover:bg-mamacare-dark/90 text-white font-bold py-3.5 rounded-xl shadow-lg transition-all mt-6 disabled:opacity-70"
-            >
-              {isLoading ? <Loader2 className="animate-spin" size={20} /> : 'Sign In'}
-            </button>
-          </form>
+              <div>
+                <label className="block text-sm font-semibold text-gray-800 mb-1.5">
+                  Password
+                </label>
+                <div className="relative">
+                  <input
+                    type={showPassword ? 'text' : 'password'}
+                    value={formData.password}
+                    onChange={(e) => setFormData({ ...formData, password: e.target.value })}
+                    className="w-full px-4 py-2.5 bg-white border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[#006D5B] focus:border-[#006D5B] text-sm pr-10"
+                    required
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword(!showPassword)}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500 hover:text-gray-700"
+                  >
+                    {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                  </button>
+                </div>
+              </div>
 
-          <p className="mt-8 text-center text-sm text-gray-600">
-            New patient?{' '}
-            <Link to="/patient/signup" className="font-bold text-mamacare-dark hover:underline">
-              Create an account here
-            </Link>
-          </p>
+              <div className="flex items-center justify-between">
+                <label className="flex items-center gap-2 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={rememberMe}
+                    onChange={(e) => setRememberMe(e.target.checked)}
+                    className="w-4 h-4 accent-[#006D5B] cursor-pointer"
+                  />
+                  <span className="text-sm text-gray-700">Remember Me</span>
+                </label>
+                <Link
+                  to="/forgot-password"
+                  className="text-sm text-[#2F6690] hover:underline"
+                >
+                  Forgot your password?
+                </Link>
+              </div>
 
-          <p className="mt-2 text-center text-xs text-gray-400">
-            Healthcare workers and admins should contact their facility administrator or MamaCare+ support for login credentials.
-          </p>
+              <button
+                type="submit"
+                disabled={isLoading}
+                className="bg-[#00765d] hover:bg-[#00654f] text-white font-semibold py-2.5 px-10 rounded-md shadow-sm transition-colors disabled:opacity-60 flex items-center justify-center gap-2"
+              >
+                {isLoading ? <Loader2 className="animate-spin" size={16} /> : 'Login'}
+              </button>
+            </form>
+
+            <p className="mt-8 text-center text-sm text-gray-700">
+              Don't have an account yet?{' '}
+              <Link to="/patient/signup" className="font-semibold text-[#2F6690] hover:underline">
+                Sign up
+              </Link>
+            </p>
+
+            <p className="mt-4 text-center text-xs text-gray-400">
+              Healthcare workers and admins should contact their facility administrator or MamaCare+ support for login credentials.
+            </p>
+          </div>
         </div>
       </div>
     </div>
