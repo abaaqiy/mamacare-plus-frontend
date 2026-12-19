@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import {
   ArrowLeft, Building2, Calendar as CalendarIcon, Clock, User,
   Stethoscope, Loader2, ChevronLeft, ChevronRight, AlertCircle, Bell,
@@ -234,27 +234,8 @@ export default function BookAppointment() {
         </div>
       </div>
 
-      <div className="max-w-[1400px] mx-auto p-4 md:p-8 grid grid-cols-1 lg:grid-cols-[200px_1fr_380px] gap-6">
-        <aside className="bg-white rounded-2xl p-4 h-fit shadow-sm">
-          <nav className="space-y-1 text-sm">
-            <Link to="/patient/dashboard" className="block px-3 py-2 rounded-lg text-gray-600 hover:bg-gray-50">
-              Dashboard
-            </Link>
-            <Link to="/patient/dashboard" className="block px-3 py-2 rounded-lg text-gray-600 hover:bg-gray-50">
-              Appointments
-            </Link>
-            <Link to="/patient/book" className="block px-3 py-2 rounded-lg bg-[#E6F4F1] text-[#00765d] font-semibold">
-              Book Appointment
-            </Link>
-            <Link to="/patient/messages" className="block px-3 py-2 rounded-lg text-gray-600 hover:bg-gray-50">
-              Communication
-            </Link>
-            <Link to="/patient/records" className="block px-3 py-2 rounded-lg text-gray-600 hover:bg-gray-50">
-              Attendance and Follow-up
-            </Link>
-          </nav>
-        </aside>
-
+      {/* main grid — sidebar removed; form + calendar/slots only */}
+      <div className="max-w-[1400px] mx-auto p-4 md:p-8 grid grid-cols-1 lg:grid-cols-[1fr_380px] gap-6">
         <main>
           <button
             onClick={() => navigate(-1)}
@@ -270,7 +251,7 @@ export default function BookAppointment() {
             <div>
               <h2 className="font-bold text-gray-800 mb-4">Appointment Details</h2>
 
-              {/* Patient Info */}
+              {/* Patient Information */}
               <div className="mb-6">
                 <div className="flex items-center gap-2 mb-3">
                   <User size={16} className="text-[#00765d]" />
