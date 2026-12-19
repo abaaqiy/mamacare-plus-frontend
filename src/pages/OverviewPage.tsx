@@ -54,7 +54,6 @@ export default function OverviewPage() {
     return () => document.removeEventListener('mousedown', onClick);
   }, []);
 
-  // ---- Derived data ----
   const now = new Date();
   const isToday = (dateStr: string) => {
     const d = new Date(dateStr);
@@ -91,7 +90,6 @@ export default function OverviewPage() {
   ).length;
   const fuCompleted = followUps.filter((f) => f.status === 'COMPLETED').length;
 
-  // ---- Search filtering ----
   const q = searchQuery.trim().toLowerCase();
 
   const filteredPatients = useMemo(() => {
@@ -113,26 +111,17 @@ export default function OverviewPage() {
     );
   }, [upcoming, q]);
 
-  // ---- Notifications ----
   const notifications = useMemo(() => {
-    const list: {
-      id: string;
-      message: string;
-      time: string;
-      target: string;
-    }[] = [];
+    const list: { id: string; message: string; time: string; target: string }[] = [];
 
-    appointments
-      .filter((a) => a.status === 'ASSIGNED')
-      .slice(0, 5)
-      .forEach((a) => {
-        list.push({
-          id: `assigned-${a._id}`,
-          message: `${a.mother?.fullName || 'A patient'} has been assigned — waiting for you to accept.`,
-          time: new Date(a.scheduledAt).toLocaleDateString(),
-          target: '/doctor/appointments',
-        });
+    appointments.filter((a) => a.status === 'ASSIGNED').slice(0, 5).forEach((a) => {
+      list.push({
+        id: `assigned-${a._id}`,
+        message: `${a.mother?.fullName || 'A patient'} has been assigned — waiting for you to accept.`,
+        time: new Date(a.scheduledAt).toLocaleDateString(),
+        target: '/doctor/appointments',
       });
+    });
 
     todaysAppointments.slice(0, 3).forEach((a) => {
       list.push({
@@ -143,29 +132,23 @@ export default function OverviewPage() {
       });
     });
 
-    appointments
-      .filter((a) => a.status === 'MISSED')
-      .slice(0, 3)
-      .forEach((a) => {
-        list.push({
-          id: `missed-${a._id}`,
-          message: `${a.mother?.fullName || 'A patient'} missed an appointment — consider scheduling a follow-up.`,
-          time: new Date(a.scheduledAt).toLocaleDateString(),
-          target: '/doctor/follow-up',
-        });
+    appointments.filter((a) => a.status === 'MISSED').slice(0, 3).forEach((a) => {
+      list.push({
+        id: `missed-${a._id}`,
+        message: `${a.mother?.fullName || 'A patient'} missed an appointment — consider scheduling a follow-up.`,
+        time: new Date(a.scheduledAt).toLocaleDateString(),
+        target: '/doctor/follow-up',
       });
+    });
 
-    followUps
-      .filter((f) => f.status === 'PENDING' && new Date(f.dueAt) <= now)
-      .slice(0, 3)
-      .forEach((f) => {
-        list.push({
-          id: `followup-${f._id}`,
-          message: `Follow-up for ${f.mother?.fullName || 'a patient'} is due — "${f.reason}".`,
-          time: new Date(f.dueAt).toLocaleDateString(),
-          target: '/doctor/follow-up',
-        });
+    followUps.filter((f) => f.status === 'PENDING' && new Date(f.dueAt) <= now).slice(0, 3).forEach((f) => {
+      list.push({
+        id: `followup-${f._id}`,
+        message: `Follow-up for ${f.mother?.fullName || 'a patient'} is due — "${f.reason}".`,
+        time: new Date(f.dueAt).toLocaleDateString(),
+        target: '/doctor/follow-up',
       });
+    });
 
     return list.sort((a, b) => {
       const aRead = readIds.includes(a.id);
@@ -229,7 +212,6 @@ export default function OverviewPage() {
   return (
     <div className="min-h-screen bg-[#E8F0EE] p-4 md:p-6 -m-4 md:-m-8">
       <div className="max-w-[1600px] mx-auto">
-        {/* HEADER ROW — search + bell */}
         <div className="bg-white rounded-2xl p-3 mb-6 flex items-center justify-end shadow-sm">
           <div className="flex items-center gap-3">
             <div className="relative hidden md:block">
@@ -299,9 +281,7 @@ export default function OverviewPage() {
                                 <span className="mt-1.5 w-2 h-2 rounded-full bg-[#00765d] shrink-0" />
                               )}
                               <div className={`min-w-0 flex-1 ${isRead ? 'ml-4' : ''}`}>
-                                <p className="text-sm text-gray-800 leading-snug">
-                                  {n.message}
-                                </p>
+                                <p className="text-sm text-gray-800 leading-snug">{n.message}</p>
                                 <p className="text-xs text-gray-400 mt-1">{n.time}</p>
                               </div>
                             </div>
@@ -316,7 +296,6 @@ export default function OverviewPage() {
           </div>
         </div>
 
-        {/* MAIN GRID */}
         <div className="grid grid-cols-1 lg:grid-cols-[1fr_360px] gap-6">
           <div className="space-y-6">
             <div>
@@ -330,7 +309,6 @@ export default function OverviewPage() {
               </div>
             ) : (
               <>
-                {/* 4 stat cards — 2x2 */}
                 <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
                   <div className="bg-[#00765d] text-white rounded-2xl p-5 flex flex-col justify-between min-h-[140px]">
                     <div className="w-8 h-8 bg-white/20 rounded-full flex items-center justify-center">
@@ -356,9 +334,7 @@ export default function OverviewPage() {
                     </div>
                     <div>
                       <p className="text-xs opacity-80 mb-1">Missed Appointments</p>
-                      <p className="text-3xl font-bold">
-                        {String(missedCount).padStart(2, '0')}
-                      </p>
+                      <p className="text-3xl font-bold">{missedCount}</p>
                     </div>
                   </div>
                   <div className="bg-[#00765d] text-white rounded-2xl p-5 flex flex-col justify-between min-h-[140px]">
@@ -372,7 +348,6 @@ export default function OverviewPage() {
                   </div>
                 </div>
 
-                {/* Upcoming + Follow-up overview */}
                 <div className="grid grid-cols-1 md:grid-cols-[1fr_320px] gap-5">
                   <div className="bg-[#004D40] text-white rounded-2xl p-5">
                     <h3 className="font-bold text-sm mb-3">Upcoming Appointments</h3>
@@ -396,9 +371,7 @@ export default function OverviewPage() {
                               <td className="py-2 truncate max-w-[120px]">
                                 {apt.mother?.fullName || 'Unknown'}
                               </td>
-                              <td className="py-2 truncate max-w-[120px]">
-                                {apt.reason || '—'}
-                              </td>
+                              <td className="py-2 truncate max-w-[120px]">{apt.reason || '—'}</td>
                               <td className="py-2 whitespace-nowrap">
                                 {new Date(apt.scheduledAt).toLocaleTimeString([], {
                                   hour: '2-digit',
@@ -456,7 +429,6 @@ export default function OverviewPage() {
             )}
           </div>
 
-          {/* Patients list */}
           <div className="bg-[#004D40] text-white rounded-2xl p-5">
             <div className="flex items-center justify-between mb-4">
               <h3 className="font-bold text-sm">Patients</h3>
@@ -487,9 +459,7 @@ export default function OverviewPage() {
                   <tbody>
                     {filteredPatients.slice(0, 10).map((p: any) => (
                       <tr key={p._id} className="border-b border-white/5 last:border-0">
-                        <td className="py-2 truncate max-w-[120px]">
-                          {p.fullName || '—'}
-                        </td>
+                        <td className="py-2 truncate max-w-[120px]">{p.fullName || '—'}</td>
                         <td className="py-2 whitespace-nowrap">{maskPhone(p.phone)}</td>
                         <td className="py-2 text-right">
                           <span className="text-green-400">Active</span>
