@@ -9,6 +9,7 @@ import {
   getFacilities, createFacility, updateFacility, deleteFacility,
   getHealthcareWorkers, deleteWorker, updateWorker,
   getAllMothers, deleteMother,
+  assignMotherToFacility,   // <-- re-added
 } from '../api/admin';
 
 type Tab = 'overview' | 'facilities' | 'workers' | 'patients';
@@ -104,7 +105,6 @@ export default function AdminDashboard() {
   const assignedPatients = mothers.filter((m: any) => m.facility).length;
   const unassignedPatients = mothers.filter((m: any) => !m.facility).length;
 
-  // Per-facility patient counts
   const facilityCounts = facilities.map((f: any) => {
     const count = mothers.filter((m: any) => {
       const mFacility = m.facility?._id || m.facility;
@@ -255,6 +255,30 @@ export default function AdminDashboard() {
     });
   };
 
+  // ---- Facility assignment ----
+  const handleAssignFacility = async (motherId: string, facilityId: string) => {
+    if (!facilityId) return;
+    try {
+      await assignMotherToFacility(motherId, facilityId);
+      toast.success('Facility assigned');
+      fetchData();
+    } catch (err: any) {
+      toast.error(err.response?.data?.message || 'Failed to assign facility');
+    }
+  };
+
+  // ---- Helper to get facility display name (works for object OR raw ID) ----
+  const getFacilityDisplay = (mother: any): { name: string; isAssigned: boolean } => {
+    if (!mother.facility) return { name: 'Not assigned', isAssigned: false };
+    if (typeof mother.facility === 'string') {
+      // Raw ObjectId — look up name from facilities list
+      const found = facilities.find((f: any) => f._id === mother.facility);
+      return { name: found?.name || 'Assigned', isAssigned: true };
+    }
+    // Populated object — has .name
+    return { name: mother.facility.name || 'Assigned', isAssigned: true };
+  };
+
   // ---------- SEARCH FILTERS ----------
   const filteredFacilities = facilities.filter(
     (f) =>
@@ -298,7 +322,6 @@ export default function AdminDashboard() {
       {/* ===================== OVERVIEW TAB ===================== */}
       {activeTab === 'overview' && (
         <div className="space-y-6">
-          {/* STAT CARDS — 7 cards */}
           <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
             {/* Total Facilities */}
             <div className="bg-white p-5 rounded-2xl border border-gray-100 shadow-sm">
@@ -389,7 +412,7 @@ export default function AdminDashboard() {
             </div>
           </div>
 
-          {/* SYSTEM STATUS + FACILITY ASSIGNMENT SUMMARY */}
+          {/* System status + Patients per Facility */}
           <div className="grid grid-cols-1 lg:grid-cols-[320px_1fr] gap-4">
             <div className="bg-mamacare-dark p-6 rounded-2xl shadow-md text-white flex flex-col justify-between min-h-[160px]">
               <div className="w-11 h-11 rounded-full bg-white/20 flex items-center justify-center">
@@ -626,7 +649,7 @@ export default function AdminDashboard() {
           <div className="bg-blue-50 border border-blue-100 text-blue-700 px-4 py-3 rounded-lg text-sm flex items-start gap-2">
             <Users size={16} className="mt-0.5 shrink-0" />
             <div>
-              Patients self-register from the login page. Use this view to monitor them, or remove accounts if needed.
+              Patients self-register from the login page. Use this view to monitor them, assign them to a facility, or remove accounts if needed.
             </div>
           </div>
 
@@ -637,52 +660,75 @@ export default function AdminDashboard() {
               </div>
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full min-w-[860px] text-left text-sm">
+                <table className="w-full min-w-[1080px] text-left text-sm">
                   <thead className="bg-gray-50 text-gray-500 border-b border-gray-100">
                     <tr>
                       <th className="px-4 md:px-6 py-4 font-medium">Patient</th>
                       <th className="px-4 md:px-6 py-4 font-medium">Email</th>
                       <th className="px-4 md:px-6 py-4 font-medium">Location</th>
-                      <th className="px-4 md:px-6 py-4 font-medium">Facility</th>
+                      <th className="px-4 md:px-6 py-4 font-medium">Current Facility</th>
+                      <th className="px-4 md:px-6 py-4 font-medium">Assign Facility</th>
                       <th className="px-4 md:px-6 py-4 font-medium text-right">Actions</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-gray-50">
-                    {filteredMothers.map((m: any) => (
-                      <tr key={m._id} className="hover:bg-gray-50/50">
-                        <td className="px-4 md:px-6 py-4 font-medium text-gray-800">
-                          <div className="flex items-center gap-3">
-                            <div className="w-8 h-8 rounded-full bg-mamacare-dark/10 flex items-center justify-center text-mamacare-dark font-bold text-xs shrink-0">
-                              {m.fullName?.charAt(0) || 'M'}
+                    {filteredMothers.map((m: any) => {
+                      const facilityDisplay = getFacilityDisplay(m);
+                      const currentFacilityId = m.facility?._id || m.facility || '';
+                      return (
+                        <tr key={m._id} className="hover:bg-gray-50/50">
+                          <td className="px-4 md:px-6 py-4 font-medium text-gray-800">
+                            <div className="flex items-center gap-3">
+                              <div className="w-8 h-8 rounded-full bg-mamacare-dark/10 flex items-center justify-center text-mamacare-dark font-bold text-xs shrink-0">
+                                {m.fullName?.charAt(0) || 'M'}
+                              </div>
+                              <span className="truncate">{m.fullName}</span>
                             </div>
-                            <span className="truncate">{m.fullName}</span>
-                          </div>
-                        </td>
-                        <td className="px-4 md:px-6 py-4 text-gray-600">{m.email}</td>
-                        <td className="px-4 md:px-6 py-4 text-gray-600 text-xs">
-                          {m.city && m.state ? `${m.city}, ${m.state}` : '—'}
-                        </td>
-                        <td className="px-4 md:px-6 py-4">
-                          {m.facility ? (
-                            <span className="bg-green-100 text-green-700 px-2 py-1 rounded-md text-xs font-semibold whitespace-nowrap">
-                              {m.facility.name}
-                            </span>
-                          ) : (
-                            <span className="bg-gray-100 text-gray-500 px-2 py-1 rounded-md text-xs font-semibold whitespace-nowrap">
-                              Not assigned
-                            </span>
-                          )}
-                        </td>
-                        <td className="px-4 md:px-6 py-4 text-right">
-                          <button
-                            onClick={() => handleDeleteMother(m._id)}
-                            className="text-gray-400 hover:text-red-500 p-1"
-                          >
-                            <Trash2 size={18} />
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
+                          </td>
+                          <td className="px-4 md:px-6 py-4 text-gray-600">{m.email}</td>
+                          <td className="px-4 md:px-6 py-4 text-gray-600 text-xs">
+                            {m.city && m.state ? `${m.city}, ${m.state}` : '—'}
+                          </td>
+                          <td className="px-4 md:px-6 py-4">
+                            {facilityDisplay.isAssigned ? (
+                              <span className="bg-green-100 text-green-700 px-2 py-1 rounded-md text-xs font-semibold whitespace-nowrap">
+                                {facilityDisplay.name}
+                              </span>
+                            ) : (
+                              <span className="bg-gray-100 text-gray-500 px-2 py-1 rounded-md text-xs font-semibold whitespace-nowrap">
+                                Not assigned
+                              </span>
+                            )}
+                          </td>
+                          <td className="px-4 md:px-6 py-4">
+                            <select
+                              onChange={(e) => handleAssignFacility(m._id, e.target.value)}
+                              value={currentFacilityId}
+                              className="px-2 md:px-3 py-2 border rounded-lg text-sm bg-white w-full min-w-[160px] max-w-xs"
+                            >
+                              <option value="" disabled>
+                                {facilityDisplay.isAssigned ? 'Change facility...' : 'Assign facility...'}
+                              </option>
+                              {facilities
+                                .filter((f: any) => f.isActive)
+                                .map((f: any) => (
+                                  <option key={f._id} value={f._id}>
+                                    {f.name}
+                                  </option>
+                                ))}
+                            </select>
+                          </td>
+                          <td className="px-4 md:px-6 py-4 text-right">
+                            <button
+                              onClick={() => handleDeleteMother(m._id)}
+                              className="text-gray-400 hover:text-red-500 p-1"
+                            >
+                              <Trash2 size={18} />
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
                 {filteredMothers.length === 0 && (
