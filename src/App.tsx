@@ -34,6 +34,7 @@ import FollowUpPage from './pages/FollowUpPage';
 import AdminDashboard from './pages/AdminDashboard';
 import AdminAppointments from './pages/AdminAppointments';
 import FacilityDashboard from './pages/FacilityDashboard';
+import PatientOnboarding from './pages/patient/PatientOnboarding';
 
 function App() {
   return (
@@ -103,6 +104,16 @@ function App() {
           <Route path="staff" element={<FacilityDashboard />} />
           <Route path="appointments" element={<FacilityDashboard />} />
         </Route>
+
+        {/* Patient Onboarding */}
+        <Route
+          path="/patient/onboarding"
+          element={
+            <ProtectedRoute allowedRoles={['MOTHER']}>
+              <PatientOnboarding />
+            </ProtectedRoute>
+          }
+        />
 
         {/* Platform Admin Routes */}
         <Route
