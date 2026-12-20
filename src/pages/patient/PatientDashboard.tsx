@@ -1,12 +1,12 @@
 import { useState, useEffect, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  Calendar, Clock, ArrowRight, Loader2, MessageSquare, FileText, User,
-  Bell, CheckCircle2, AlertCircle, XCircle, Heart, BookOpen,
+  Calendar, Clock, Loader2, MessageSquare, FileText, User,
+  Bell, CheckCircle2, AlertCircle, Heart,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import axiosClient from '../../api/axiosClient';
-import { cancelAppointment, getMotherFollowUps } from '../api/appointments';
+import { cancelAppointment, getMotherFollowUps } from '../../api/appointments';
 
 type Appointment = any;
 type FollowUp = any;
