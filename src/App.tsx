@@ -21,6 +21,8 @@ import BookingConfirmedPage from './pages/BookingConfirmedPage';
 import PatientMessages from './pages/patient/PatientMessages';
 import PatientProfile from './pages/patient/PatientProfile';
 import HealthRecords from './pages/patient/HealthRecords';
+
+// Patient Onboarding Pages — exact PascalCase to match files on disk
 import PatientOnboarding from './pages/patient/PatientOnboarding';
 import PatientOnboardingStep2 from './pages/patient/PatientOnboardingstep2';
 import PatientOnboardingStep3 from './pages/patient/PatientOnboardingstep3';
@@ -54,11 +56,11 @@ function App() {
         <Route path="/forgot-password" element={<ForgotPasswordPage />} />
         <Route path="/reset-password" element={<ResetPasswordPage />} />
 
-        {/* Patient Onboarding (auth required, mothers only) */}
+        {/* Patient Onboarding — auth required, mothers only, allows incomplete onboarding */}
         <Route
           path="/patient/onboarding"
           element={
-            <ProtectedRoute allowedRoles={['MOTHER']}>
+            <ProtectedRoute allowedRoles={['MOTHER']} allowIncompleteOnboarding>
               <PatientOnboarding />
             </ProtectedRoute>
           }
@@ -66,7 +68,7 @@ function App() {
         <Route
           path="/patient/onboarding/step-2"
           element={
-            <ProtectedRoute allowedRoles={['MOTHER']}>
+            <ProtectedRoute allowedRoles={['MOTHER']} allowIncompleteOnboarding>
               <PatientOnboardingStep2 />
             </ProtectedRoute>
           }
@@ -74,7 +76,7 @@ function App() {
         <Route
           path="/patient/onboarding/step-3"
           element={
-            <ProtectedRoute allowedRoles={['MOTHER']}>
+            <ProtectedRoute allowedRoles={['MOTHER']} allowIncompleteOnboarding>
               <PatientOnboardingStep3 />
             </ProtectedRoute>
           }

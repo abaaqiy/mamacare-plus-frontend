@@ -4,6 +4,7 @@ import { Loader2, ShieldCheck, Mail } from 'lucide-react';
 import { toast } from 'sonner';
 import logo from '../assets/mamacare-logo.png';
 import axiosClient from '../api/axiosClient';
+import { connectSocket } from '../api/socket';
 import OtpInput, { type OtpInputHandle } from '../components/OtpInput';
 
 export default function VerifyOtpPage() {
@@ -32,7 +33,6 @@ export default function VerifyOtpPage() {
       return;
     }
     setEmail(resolvedEmail);
-    // Auto-focus the first empty box after mount
     setTimeout(() => otpRef.current?.focus(), 100);
   }, [location.state, navigate]);
 
@@ -45,12 +45,30 @@ export default function VerifyOtpPage() {
 
     setIsVerifying(true);
     try {
-      await axiosClient.post('/auth/verify-signup', { email, otp: code });
+      const res = await axiosClient.post('/auth/verify-signup', { email, otp: code });
+      const { token, user } = res.data || {};
+
       sessionStorage.removeItem('otp_email');
       sessionStorage.removeItem('otp_purpose');
       sessionStorage.removeItem('otp_signup_payload');
-      toast.success('Email verified! You can now log in.');
-      navigate('/login');
+
+      // Auto-login if backend returned token + user
+      if (token && user) {
+        localStorage.setItem('mamacare_token', token);
+        localStorage.setItem('mamacare_user', JSON.stringify(user));
+        connectSocket();
+        toast.success('Email verified! Let’s set up your profile.');
+        if (user.role === 'MOTHER' && !user.onboardingComplete) {
+          navigate('/patient/onboarding', { replace: true });
+        } else if (user.role === 'MOTHER') {
+          navigate('/patient/dashboard', { replace: true });
+        } else {
+          navigate('/login');
+        }
+      } else {
+        toast.success('Email verified! You can now log in.');
+        navigate('/login');
+      }
     } catch (err: any) {
       const msg = err.response?.data?.message || 'Verification failed.';
       setError(msg);
