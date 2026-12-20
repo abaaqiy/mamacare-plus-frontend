@@ -22,8 +22,8 @@ import PatientMessages from './pages/patient/PatientMessages';
 import PatientProfile from './pages/patient/PatientProfile';
 import HealthRecords from './pages/patient/HealthRecords';
 import PatientOnboarding from './pages/patient/PatientOnboarding';
-import PatientOnboardingStep2 from './pages/patient/patientOnboardingstep2';
-import PatientOnboardingStep3 from './pages/patient/patientOnboardingstep3';
+import PatientOnboardingStep2 from './pages/patient/PatientOnboardingstep2';
+import PatientOnboardingStep3 from './pages/patient/PatientOnboardingstep3';
 
 // Doctor Pages
 import OverviewPage from './pages/OverviewPage';
