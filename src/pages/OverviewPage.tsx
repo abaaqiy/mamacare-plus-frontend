@@ -65,15 +65,18 @@ export default function OverviewPage() {
   };
 
   const todaysAppointments = appointments.filter(
-    (a) => isToday(a.scheduledAt) && a.status === 'ACCEPTED'
+    (a) => isToday(a.scheduledAt) && (a.status === 'ACCEPTED' || a.status === 'ASSIGNED')
   );
-  const pendingFollowUps = appointments.filter((a) => a.status === 'ASSIGNED').length;
+
+  // Stat card — upcoming confirmed appointments (replaces old "Pending follow-up" that counted ASSIGNED)
+  const upcomingConfirmed = appointments.filter((a) => a.status === 'ACCEPTED').length;
+
   const missedCount = appointments.filter((a) => a.status === 'MISSED').length;
 
   const upcoming = useMemo(
     () =>
       appointments
-        .filter((a) => ['ASSIGNED', 'ACCEPTED'].includes(a.status))
+        .filter((a) => ['ACCEPTED', 'ASSIGNED'].includes(a.status))
         .sort(
           (a, b) =>
             new Date(a.scheduledAt).getTime() - new Date(b.scheduledAt).getTime()
@@ -114,15 +117,20 @@ export default function OverviewPage() {
   const notifications = useMemo(() => {
     const list: { id: string; message: string; time: string; target: string }[] = [];
 
-    appointments.filter((a) => a.status === 'ASSIGNED').slice(0, 5).forEach((a) => {
-      list.push({
-        id: `assigned-${a._id}`,
-        message: `${a.mother?.fullName || 'A patient'} has been assigned — waiting for you to accept.`,
-        time: new Date(a.scheduledAt).toLocaleDateString(),
-        target: '/doctor/appointments',
+    // Newly scheduled (assigned by facility admin — no approval needed)
+    appointments
+      .filter((a) => a.status === 'ACCEPTED' && new Date(a.scheduledAt) >= now)
+      .slice(0, 5)
+      .forEach((a) => {
+        list.push({
+          id: `new-${a._id}`,
+          message: `New appointment scheduled with ${a.mother?.fullName || 'a patient'}.`,
+          time: new Date(a.scheduledAt).toLocaleDateString(),
+          target: '/doctor/appointments',
+        });
       });
-    });
 
+    // Today's appointments
     todaysAppointments.slice(0, 3).forEach((a) => {
       list.push({
         id: `today-${a._id}`,
@@ -132,6 +140,7 @@ export default function OverviewPage() {
       });
     });
 
+    // Missed — suggest follow-up
     appointments.filter((a) => a.status === 'MISSED').slice(0, 3).forEach((a) => {
       list.push({
         id: `missed-${a._id}`,
@@ -141,14 +150,18 @@ export default function OverviewPage() {
       });
     });
 
-    followUps.filter((f) => f.status === 'PENDING' && new Date(f.dueAt) <= now).slice(0, 3).forEach((f) => {
-      list.push({
-        id: `followup-${f._id}`,
-        message: `Follow-up for ${f.mother?.fullName || 'a patient'} is due — "${f.reason}".`,
-        time: new Date(f.dueAt).toLocaleDateString(),
-        target: '/doctor/follow-up',
+    // Follow-ups due / overdue
+    followUps
+      .filter((f) => f.status === 'PENDING' && new Date(f.dueAt) <= now)
+      .slice(0, 3)
+      .forEach((f) => {
+        list.push({
+          id: `followup-${f._id}`,
+          message: `Follow-up for ${f.mother?.fullName || 'a patient'} is due — "${f.reason}".`,
+          time: new Date(f.dueAt).toLocaleDateString(),
+          target: '/doctor/follow-up',
+        });
       });
-    });
 
     return list.sort((a, b) => {
       const aRead = readIds.includes(a.id);
@@ -183,7 +196,7 @@ export default function OverviewPage() {
   const getStatusLabel = (status: string) => {
     switch (status) {
       case 'ACCEPTED': return 'Scheduled';
-      case 'ASSIGNED': return 'Pending';
+      case 'ASSIGNED': return 'Scheduled';
       case 'ATTENDED': return 'Attended';
       case 'MISSED': return 'Missed';
       case 'REJECTED': return 'Rejected';
@@ -195,8 +208,8 @@ export default function OverviewPage() {
   const getStatusColor = (status: string) => {
     switch (status) {
       case 'ACCEPTED':
+      case 'ASSIGNED':
       case 'ATTENDED': return 'text-green-400';
-      case 'ASSIGNED': return 'text-orange-400';
       case 'MISSED':
       case 'REJECTED':
       case 'CANCELLED': return 'text-red-400';
@@ -342,8 +355,8 @@ export default function OverviewPage() {
                       <Clock size={16} />
                     </div>
                     <div>
-                      <p className="text-xs opacity-80 mb-1">Pending follow-up</p>
-                      <p className="text-3xl font-bold">{pendingFollowUps}</p>
+                      <p className="text-xs opacity-80 mb-1">Upcoming confirmed</p>
+                      <p className="text-3xl font-bold">{upcomingConfirmed}</p>
                     </div>
                   </div>
                 </div>

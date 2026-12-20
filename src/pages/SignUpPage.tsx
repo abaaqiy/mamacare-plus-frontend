@@ -1,84 +1,71 @@
 import { useState, useEffect } from 'react';
-import { Link, useNavigate, useLocation } from 'react-router-dom';
-import { Eye, EyeOff, Loader2, ShieldAlert } from 'lucide-react';
+import { User, Mail, Phone, MapPin, Building2, Save, Loader2, ShieldCheck } from 'lucide-react';
 import { toast } from 'sonner';
-import logo from '../assets/mamacare-logo.png';
 import axiosClient from '../api/axiosClient';
-import { validatePassword } from '../utils/passwordPolicy';
+import { NIGERIAN_STATES, getLgasForState } from '../data/nigerianLgas';
 
-const NIGERIAN_STATES = [
-  'Abia', 'Adamawa', 'Akwa Ibom', 'Anambra', 'Bauchi', 'Bayelsa', 'Benue',
-  'Borno', 'Cross River', 'Delta', 'Ebonyi', 'Edo', 'Ekiti', 'Enugu',
-  'FCT - Abuja', 'Gombe', 'Imo', 'Jigawa', 'Kaduna', 'Kano', 'Katsina',
-  'Kebbi', 'Kogi', 'Kwara', 'Lagos', 'Nasarawa', 'Niger', 'Ogun', 'Ondo',
-  'Osun', 'Oyo', 'Plateau', 'Rivers', 'Sokoto', 'Taraba', 'Yobe', 'Zamfara',
-];
-
-export default function SignUpPage() {
-  const navigate = useNavigate();
-  const location = useLocation();
-  const isPatient = location.pathname.includes('patient');
+export default function PatientProfile() {
+  const [isLoading, setIsLoading] = useState(true);
+  const [isSaving, setIsSaving] = useState(false);
+  const [isFetchingFacilities, setIsFetchingFacilities] = useState(false);
 
   const [formData, setFormData] = useState({
     fullName: '',
-    lastName: '',
     email: '',
     phone: '',
-    password: '',
-    confirmPassword: '',
-    status: '',
     state: '',
-    city: '',
+    lga: '',
     facilityId: '',
+    facilityName: '',
   });
 
-  const [cities, setCities] = useState<string[]>([]);
-  const [isFetchingCities, setIsFetchingCities] = useState(false);
   const [facilities, setFacilities] = useState<any[]>([]);
-  const [isFetchingFacilities, setIsFetchingFacilities] = useState(false);
-  const [showPassword, setShowPassword] = useState(false);
-  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
-  const [error, setError] = useState('');
-  const [isLoading, setIsLoading] = useState(false);
+  const [originalFacilityId, setOriginalFacilityId] = useState<string>('');
 
-  if (!isPatient) {
-    return (
-      <div className="min-h-screen bg-[#F0F8F6] flex items-center justify-center p-4">
-        <div className="bg-white p-8 rounded-2xl shadow-lg text-center max-w-md w-full">
-          <div className="w-14 h-14 bg-red-50 text-red-500 rounded-full flex items-center justify-center mx-auto mb-4">
-            <ShieldAlert size={28} />
-          </div>
-          <h2 className="text-xl font-bold text-gray-800 mb-2">Registration Disabled</h2>
-          <p className="text-sm text-gray-500 mb-6">
-            Healthcare workers are onboarded directly by their Facility Administrator.
-            Please contact your clinic admin to get your login credentials.
-          </p>
-          <Link
-            to="/login"
-            className="w-full block bg-[#007A70] text-white py-2.5 rounded-lg font-semibold hover:bg-[#00665E] transition-colors"
-          >
-            Return to Login
-          </Link>
-        </div>
-      </div>
-    );
-  }
+  const lgas = getLgasForState(formData.state);
 
   useEffect(() => {
-    if (!formData.state) { setCities([]); return; }
-    const fetchCities = async () => {
-      setIsFetchingCities(true);
+    const fetchProfile = async () => {
       try {
-        const res = await axiosClient.get(`/facilities/cities?state=${encodeURIComponent(formData.state)}`);
-        setCities(res.data.cities || []);
+        const res = await axiosClient.get('/auth/me');
+        const user = res.data.user;
+
+        let facilityId = '';
+        let facilityName = '';
+        if (user.facility) {
+          if (typeof user.facility === 'string') {
+            facilityId = user.facility;
+            try {
+              const facRes = await axiosClient.get(`/facilities/${user.facility}`);
+              facilityName = facRes.data.facility?.name || '';
+            } catch {}
+          } else {
+            facilityId = user.facility._id || '';
+            facilityName = user.facility.name || '';
+          }
+        }
+
+        const resolvedState = user.state || '';
+        const resolvedLga = user.lga || user.city || '';
+
+        setOriginalFacilityId(facilityId);
+        setFormData({
+          fullName: user.fullName || '',
+          email: user.email || '',
+          phone: user.phone || '',
+          state: resolvedState,
+          lga: resolvedLga,
+          facilityId,
+          facilityName,
+        });
       } catch {
-        setCities([]);
+        toast.error('Failed to load profile');
       } finally {
-        setIsFetchingCities(false);
+        setIsLoading(false);
       }
     };
-    fetchCities();
-  }, [formData.state]);
+    fetchProfile();
+  }, []);
 
   useEffect(() => {
     if (!formData.state) { setFacilities([]); return; }
@@ -87,13 +74,9 @@ export default function SignUpPage() {
       try {
         const params = new URLSearchParams();
         params.set('state', formData.state);
-        if (formData.city.trim()) params.set('city', formData.city.trim());
+        if (formData.lga.trim()) params.set('city', formData.lga.trim());
         const res = await axiosClient.get(`/facilities?${params.toString()}`);
-        const list = res.data.facilities || [];
-        setFacilities(list);
-        if (formData.facilityId && !list.some((f: any) => f._id === formData.facilityId)) {
-          setFormData((prev) => ({ ...prev, facilityId: '' }));
-        }
+        setFacilities(res.data.facilities || []);
       } catch {
         setFacilities([]);
       } finally {
@@ -101,300 +84,226 @@ export default function SignUpPage() {
       }
     };
     fetchFacilities();
-  }, [formData.state, formData.city]);
+  }, [formData.state, formData.lga]);
 
-  const handleSignUp = async (e: React.FormEvent) => {
+  const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    setError('');
-
-    if (!formData.status) {
-      setError('Please select your status.');
-      return;
-    }
-    if (formData.password && formData.password !== formData.confirmPassword) {
-      setError('Passwords do not match.');
-      return;
-    }
-    if (!formData.state || !formData.city) {
-      setError('Please select your state and city.');
-      return;
-    }
-    if (!formData.facilityId) {
-      setError('Please choose a healthcare facility.');
-      return;
-    }
-
-    if (formData.password) {
-      const policyResult = validatePassword(formData.password, {
-        email: formData.email,
-        fullName: `${formData.fullName} ${formData.lastName}`.trim(),
-      });
-      if (!policyResult.valid) {
-        setError(policyResult.message);
-        return;
-      }
-    }
-
-    setIsLoading(true);
+    setIsSaving(true);
     try {
-      const combinedName = `${formData.fullName} ${formData.lastName}`.trim();
-      const payload = {
-        fullName: combinedName,
-        email: formData.email.trim(),
-        phone: formData.phone.trim(),
-        password: formData.password || 'MamaCare+2026!',
-        role: 'MOTHER',
-        status: formData.status,
+      const payload: any = {
+        fullName: formData.fullName,
+        phone: formData.phone,
         state: formData.state,
-        city: formData.city,
-        facilityId: formData.facilityId,
+        city: formData.lga, // backend reads `city`
       };
+      if (formData.facilityId !== originalFacilityId) payload.facilityId = formData.facilityId;
 
-      const res = await axiosClient.post('/auth/register', payload);
+      const res = await axiosClient.patch('/auth/profile', payload);
 
-      sessionStorage.setItem('otp_email', res.data.email);
-      sessionStorage.setItem('otp_purpose', 'SIGNUP');
-      sessionStorage.setItem('otp_signup_payload', JSON.stringify(payload));
-      sessionStorage.setItem('onboarding_status', formData.status);
+      const userString = localStorage.getItem('mamacare_user');
+      if (userString) {
+        const user = JSON.parse(userString);
+        user.fullName = formData.fullName;
+        user.phone = formData.phone;
+        user.state = formData.state;
+        user.city = formData.lga;
+        if (res.data.user?.facility) user.facility = res.data.user.facility;
+        localStorage.setItem('mamacare_user', JSON.stringify(user));
+      }
 
-      toast.success('Verification code sent! Check your email.');
-      navigate('/verify-otp', {
-        state: { email: res.data.email, purpose: 'SIGNUP' },
-      });
-    } catch (err: any) {
-      const msg = err.response?.data?.message || 'Failed to create account.';
-      setError(msg);
-      toast.error(msg);
+      window.dispatchEvent(
+        new CustomEvent('mamacare:user-updated', {
+          detail: {
+            fullName: formData.fullName,
+            phone: formData.phone,
+            state: formData.state,
+            city: formData.lga,
+            facility: res.data.user?.facility,
+          },
+        })
+      );
+
+      setOriginalFacilityId(formData.facilityId);
+      if (res.data.user?.facility && typeof res.data.user.facility === 'object') {
+        setFormData((prev) => ({
+          ...prev,
+          facilityName: res.data.user.facility.name || prev.facilityName,
+        }));
+      }
+
+      toast.success(
+        payload.facilityId !== undefined
+          ? 'Profile updated — your facility has been changed.'
+          : 'Profile updated successfully!'
+      );
+    } catch (error: any) {
+      toast.error(error.response?.data?.message || 'Failed to update profile');
     } finally {
-      setIsLoading(false);
+      setIsSaving(false);
     }
   };
 
-  const inputClass =
-    'w-full px-3.5 py-2.5 bg-white border border-gray-200 rounded-lg text-sm text-gray-800 focus:outline-none focus:ring-2 focus:ring-[#007A70]/25 focus:border-[#007A70] transition-all';
+  if (isLoading) {
+    return (
+      <div className="max-w-[1100px] mx-auto p-12 flex justify-center">
+        <Loader2 className="animate-spin text-[#00765d]" size={32} />
+      </div>
+    );
+  }
 
   return (
-    <div className="min-h-screen bg-[#F0F8F6] flex items-center justify-center p-4 sm:p-6 lg:p-8">
-      <div className="bg-white rounded-2xl shadow-[0_20px_60px_-15px_rgba(0,0,0,0.12)] w-full max-w-[1060px] grid grid-cols-1 md:grid-cols-[38%_62%] overflow-hidden">
+    <div className="max-w-[1100px] mx-auto space-y-6">
+      <div>
+        <h1 className="text-xl md:text-2xl font-bold text-gray-900">My profile</h1>
+        <p className="text-sm text-gray-500 mt-1">Manage your personal information.</p>
+      </div>
 
-        {/* LEFT — Teal panel */}
-        <div className="hidden md:flex bg-[#007A70] items-center justify-center p-10 relative overflow-hidden">
-          <div className="bg-white rounded-full w-48 h-48 flex items-center justify-center shadow-xl p-4">
-            <img src={logo} alt="MamaCare+" className="w-40 h-40 object-contain" />
+      <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
+        <div className="bg-[#E6F4F1] p-6 md:p-8 flex items-center gap-4 md:gap-6">
+          <div className="w-16 h-16 md:w-20 md:h-20 bg-[#00765d] rounded-full flex items-center justify-center text-white text-2xl md:text-3xl font-bold shrink-0">
+            {formData.fullName.charAt(0).toUpperCase() || 'P'}
+          </div>
+          <div className="min-w-0">
+            <h2 className="text-lg md:text-2xl font-bold text-gray-900 truncate">
+              {formData.fullName}
+            </h2>
+            <p className="text-xs md:text-sm text-[#00765d] flex items-center gap-1.5 mt-1 font-medium">
+              <ShieldCheck size={14} /> Patient account
+            </p>
           </div>
         </div>
 
-        {/* RIGHT — Form */}
-        <div className="flex flex-col justify-center p-6 sm:p-10 lg:p-12">
-          <div className="max-w-[500px] w-full mx-auto">
-            <h1 className="text-2xl sm:text-3xl font-bold text-gray-900 mb-1.5">
-              Create your Mamacare+ account.
-            </h1>
-            <p className="text-sm text-gray-500 mb-6">
-              Manage your maternal appointments and stay conected to your care team
-            </p>
+        <form onSubmit={handleSave} className="p-4 md:p-8 space-y-4 md:space-y-6">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 md:gap-6">
+            <div>
+              <label className="block text-sm font-semibold text-gray-700 mb-1.5 flex items-center gap-2">
+                <User size={14} className="text-gray-400" /> Full name
+              </label>
+              <input
+                type="text"
+                value={formData.fullName}
+                onChange={(e) => setFormData({ ...formData, fullName: e.target.value })}
+                className="w-full px-4 py-2.5 bg-white border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#00765d]/25 focus:border-[#00765d]"
+                required
+              />
+            </div>
 
-            {error && (
-              <div className="mb-4 p-3 bg-red-50 border border-red-100 text-red-700 text-sm rounded-lg">
-                {error}
-              </div>
-            )}
+            <div>
+              <label className="block text-sm font-semibold text-gray-700 mb-1.5 flex items-center gap-2">
+                <Phone size={14} className="text-gray-400" /> Phone number
+              </label>
+              <input
+                type="text"
+                value={formData.phone}
+                onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
+                className="w-full px-4 py-2.5 bg-white border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#00765d]/25 focus:border-[#00765d]"
+                required
+              />
+            </div>
 
-            <form onSubmit={handleSignUp} className="space-y-4">
-              {/* Row 1: Full Name + Last Name */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-sm font-semibold text-gray-800 mb-1.5">Full Name</label>
-                  <input
-                    type="text"
-                    value={formData.fullName}
-                    onChange={(e) => setFormData({ ...formData, fullName: e.target.value })}
-                    className={inputClass}
-                    required
-                  />
-                </div>
-                <div>
-                  <label className="block text-sm font-semibold text-gray-800 mb-1.5">Last Name</label>
-                  <input
-                    type="text"
-                    value={formData.lastName}
-                    onChange={(e) => setFormData({ ...formData, lastName: e.target.value })}
-                    className={inputClass}
-                    required
-                  />
-                </div>
-              </div>
+            <div>
+              <label className="block text-sm font-semibold text-gray-700 mb-1.5 flex items-center gap-2">
+                <Mail size={14} className="text-gray-400" /> Email address
+              </label>
+              <input
+                type="email"
+                value={formData.email}
+                disabled
+                className="w-full px-4 py-2.5 bg-gray-100 border border-gray-200 rounded-lg text-sm text-gray-500 cursor-not-allowed"
+              />
+              <p className="text-xs text-gray-400 mt-1">Contact support to change your email.</p>
+            </div>
 
-              {/* Row 2: Email + Phone */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-sm font-semibold text-gray-800 mb-1.5">Email</label>
-                  <input
-                    type="email"
-                    value={formData.email}
-                    onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                    className={inputClass}
-                    required
-                  />
-                </div>
-                <div>
-                  <label className="block text-sm font-semibold text-gray-800 mb-1.5">Phone Number</label>
-                  <input
-                    type="tel"
-                    value={formData.phone}
-                    onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
-                    className={inputClass}
-                    required
-                  />
-                </div>
-              </div>
+            <div>
+              <label className="block text-sm font-semibold text-gray-700 mb-1.5 flex items-center gap-2">
+                <MapPin size={14} className="text-gray-400" /> State
+              </label>
+              <select
+                value={formData.state}
+                onChange={(e) => setFormData({ ...formData, state: e.target.value, lga: '' })}
+                className="w-full px-4 py-2.5 bg-white border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#00765d]/25 focus:border-[#00765d]"
+                required
+              >
+                <option value="">Select state...</option>
+                {NIGERIAN_STATES.map((s) => (
+                  <option key={s} value={s}>{s}</option>
+                ))}
+              </select>
+            </div>
 
-              {/* Row 3: Status */}
-              <div className="sm:w-1/2 sm:pr-2">
-                <label className="block text-sm font-semibold text-gray-800 mb-1.5">Status</label>
-                <select
-                  value={formData.status}
-                  onChange={(e) => setFormData({ ...formData, status: e.target.value })}
-                  className={inputClass}
-                  required
-                >
-                  <option value="">Select status...</option>
-                  <option value="PREGNANT">Pregnant</option>
-                  <option value="NURSING_MOTHER">Nursing Mother</option>
-                </select>
-              </div>
+            <div>
+              <label className="block text-sm font-semibold text-gray-700 mb-1.5 flex items-center gap-2">
+                <MapPin size={14} className="text-gray-400" /> LGA
+              </label>
+              <select
+                value={formData.lga}
+                onChange={(e) => setFormData({ ...formData, lga: e.target.value })}
+                className="w-full px-4 py-2.5 bg-white border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#00765d]/25 focus:border-[#00765d]"
+                disabled={!formData.state}
+                required
+              >
+                <option value="">
+                  {!formData.state
+                    ? 'Select state first...'
+                    : lgas.length === 0
+                    ? 'No LGAs available'
+                    : 'Select LGA...'}
+                </option>
+                {lgas.map((l) => (
+                  <option key={l} value={l}>{l}</option>
+                ))}
+              </select>
+              <p className="text-xs text-gray-400 mt-1">
+                Used to show nearby facilities when booking.
+              </p>
+            </div>
 
-              {/* Row 4: State + City */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-sm font-semibold text-gray-800 mb-1.5">State</label>
-                  <select
-                    value={formData.state}
-                    onChange={(e) => setFormData({ ...formData, state: e.target.value, city: '' })}
-                    className={inputClass}
-                    required
-                  >
-                    <option value="">Select state...</option>
-                    {NIGERIAN_STATES.map((s) => (
-                      <option key={s} value={s}>{s}</option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-sm font-semibold text-gray-800 mb-1.5">City</label>
-                  <select
-                    value={formData.city}
-                    onChange={(e) => setFormData({ ...formData, city: e.target.value })}
-                    className={inputClass}
-                    disabled={!formData.state || isFetchingCities}
-                    required
-                  >
-                    <option value="">
-                      {!formData.state
-                        ? 'Select state...'
-                        : isFetchingCities
-                        ? 'Loading...'
-                        : cities.length === 0
-                        ? 'No cities'
-                        : 'Select city...'}
-                    </option>
-                    {cities.map((c) => (
-                      <option key={c} value={c}>{c}</option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-
-              {/* Facility */}
-              <div>
-                <label className="block text-sm font-semibold text-gray-800 mb-1.5">Healthcare Facility</label>
-                <select
-                  value={formData.facilityId}
-                  onChange={(e) => setFormData({ ...formData, facilityId: e.target.value })}
-                  className={inputClass}
-                  disabled={!formData.state || !formData.city || isFetchingFacilities}
-                  required
-                >
-                  <option value="">
-                    {!formData.state
-                      ? 'Select a state first...'
-                      : !formData.city
-                      ? 'Select a city first...'
-                      : isFetchingFacilities
-                      ? 'Loading facilities...'
-                      : facilities.length === 0
-                      ? 'No facilities in this location'
-                      : 'Choose a facility...'}
+            <div className="md:col-span-2">
+              <label className="block text-sm font-semibold text-gray-700 mb-1.5 flex items-center gap-2">
+                <Building2 size={14} className="text-gray-400" /> Assigned facility
+              </label>
+              <select
+                value={formData.facilityId}
+                onChange={(e) => setFormData({ ...formData, facilityId: e.target.value })}
+                className="w-full px-4 py-2.5 bg-white border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#00765d]/25 focus:border-[#00765d]"
+                disabled={!formData.state || isFetchingFacilities}
+              >
+                <option value="">
+                  {!formData.state
+                    ? 'Select a state first...'
+                    : isFetchingFacilities
+                    ? 'Loading facilities...'
+                    : facilities.length === 0
+                    ? 'No facilities in this location'
+                    : 'No facility assigned'}
+                </option>
+                {facilities.map((f: any) => (
+                  <option key={f._id} value={f._id}>
+                    {f.name}{f.address?.city ? ` — ${f.address.city}` : ''}
                   </option>
-                  {facilities.map((f: any) => (
-                    <option key={f._id} value={f._id}>
-                      {f.name}{f.address?.city ? ` — ${f.address.city}` : ''}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              {/* Password + Confirm Password */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-sm font-semibold text-gray-800 mb-1.5">Password</label>
-                  <div className="relative">
-                    <input
-                      type={showPassword ? 'text' : 'password'}
-                      value={formData.password}
-                      onChange={(e) => setFormData({ ...formData, password: e.target.value })}
-                      className={`${inputClass} pr-10`}
-                      required
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowPassword(!showPassword)}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
-                    >
-                      {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
-                    </button>
-                  </div>
-                </div>
-                <div>
-                  <label className="block text-sm font-semibold text-gray-800 mb-1.5">Confirm Password</label>
-                  <div className="relative">
-                    <input
-                      type={showConfirmPassword ? 'text' : 'password'}
-                      value={formData.confirmPassword}
-                      onChange={(e) => setFormData({ ...formData, confirmPassword: e.target.value })}
-                      className={`${inputClass} pr-10`}
-                      required
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowConfirmPassword(!showConfirmPassword)}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
-                    >
-                      {showConfirmPassword ? <EyeOff size={16} /> : <Eye size={16} />}
-                    </button>
-                  </div>
-                </div>
-              </div>
-
-              <div className="pt-2">
-                <button
-                  type="submit"
-                  disabled={isLoading}
-                  className="w-full sm:w-auto min-w-[150px] bg-[#007A70] hover:bg-[#00665E] text-white font-semibold py-3 px-10 rounded-lg shadow-sm transition-all disabled:opacity-60 flex items-center justify-center gap-2"
-                >
-                  {isLoading ? <Loader2 className="animate-spin" size={18} /> : 'Sign up'}
-                </button>
-              </div>
-            </form>
-
-            <p className="mt-10 text-center text-sm text-gray-600">
-              Already have a account?{' '}
-              <Link to="/login" className="font-semibold text-[#007A70] hover:underline">
-                Login
-              </Link>
-            </p>
+                ))}
+              </select>
+              <p className="text-xs text-gray-400 mt-1">
+                Changing this reassigns you to the selected facility. You can book appointments at any facility,
+                but your assigned facility is your primary clinic.
+              </p>
+              {formData.facilityId !== originalFacilityId && (
+                <p className="text-xs text-amber-600 mt-1">Facility will be changed when you save.</p>
+              )}
+            </div>
           </div>
-        </div>
+
+          <div className="flex justify-end pt-4 border-t border-gray-100">
+            <button
+              type="submit"
+              disabled={isSaving}
+              className="w-full md:w-auto bg-[#00765d] hover:bg-[#00654f] text-white px-6 md:px-8 py-2.5 md:py-3 rounded-lg text-sm font-semibold flex items-center justify-center gap-2 disabled:opacity-50 transition-colors"
+            >
+              {isSaving ? <Loader2 className="animate-spin" size={18} /> : <Save size={18} />}
+              Save changes
+            </button>
+          </div>
+        </form>
       </div>
     </div>
   );

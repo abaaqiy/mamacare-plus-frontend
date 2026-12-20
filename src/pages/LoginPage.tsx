@@ -41,7 +41,9 @@ export default function LoginPage() {
       toast.success(`Welcome back, ${user.fullName.split(' ')[0]}!`);
 
       switch (user.role) {
-        case 'MOTHER': navigate('/patient/dashboard'); break;
+        case 'MOTHER':
+          navigate(user.onboardingComplete ? '/patient/dashboard' : '/patient/onboarding');
+          break;
         case 'HEALTH_WORKER': navigate('/doctor/dashboard'); break;
         case 'FACILITY_ADMIN': navigate('/facility'); break;
         case 'ADMIN': navigate('/admin'); break;

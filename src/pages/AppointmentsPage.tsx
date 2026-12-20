@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
-import { Calendar, Clock, CheckCircle, XCircle, Loader2, X, FileText, MessageCircle } from 'lucide-react';
+import { Calendar, Clock, Loader2, X, FileText, MessageCircle } from 'lucide-react';
 import { toast } from 'sonner';
 import { getWorkerAppointments, updateAppointmentStatus, createFollowUp } from '../api/appointments';
 import { createRecord } from '../api/records';
@@ -44,11 +44,7 @@ export default function AppointmentsPage() {
     try {
       await updateAppointmentStatus(id, newStatus);
       setAppointments((prev) => prev.map((apt) => (apt._id === id ? { ...apt, status: newStatus } : apt)));
-      toast.success(
-        newStatus === 'ACCEPTED'
-          ? 'Accepted! A chat room and email confirmation have been sent.'
-          : `Marked as ${newStatus.toLowerCase()}`
-      );
+      toast.success(`Marked as ${newStatus.toLowerCase()}`);
     } catch (error: any) {
       toast.error(error.response?.data?.message || 'Failed to update');
     }
@@ -132,9 +128,22 @@ export default function AppointmentsPage() {
     window.open(`https://wa.me/${cleanPhone}?text=${message}`, '_blank', 'noopener,noreferrer');
   };
 
+  // ASSIGNED and ACCEPTED are both treated as "Scheduled" (no doctor approval step)
+  const getStatusLabel = (status: string) => {
+    switch (status) {
+      case 'ASSIGNED':
+      case 'ACCEPTED': return 'Scheduled';
+      case 'REJECTED': return 'Rejected';
+      case 'ATTENDED': return 'Attended';
+      case 'MISSED': return 'Missed';
+      case 'CANCELLED': return 'Cancelled';
+      default: return status;
+    }
+  };
+
   const getStatusBadge = (status: string) => {
     const styles: Record<string, string> = {
-      ASSIGNED: 'bg-purple-100 text-purple-700',
+      ASSIGNED: 'bg-green-100 text-green-700',
       ACCEPTED: 'bg-green-100 text-green-700',
       REJECTED: 'bg-red-100 text-red-700',
       ATTENDED: 'bg-blue-100 text-blue-700',
@@ -143,26 +152,28 @@ export default function AppointmentsPage() {
     };
     return (
       <span className={`px-2.5 py-1 rounded-full text-xs font-bold whitespace-nowrap ${styles[status] || 'bg-gray-100'}`}>
-        {status}
+        {getStatusLabel(status)}
       </span>
     );
   };
 
-  // ---- SEARCH + TAB FILTER ----
+  // ---- SEARCH + FILTER ----
   const filteredBySearch = appointments.filter(
     (apt) =>
       (apt.mother?.fullName || '').toLowerCase().includes(searchQuery) ||
       (apt.reason || '').toLowerCase().includes(searchQuery)
   );
   const scheduleList = filteredBySearch.filter((a) =>
-    ['ASSIGNED', 'ACCEPTED', 'ATTENDED', 'MISSED', 'CANCELLED'].includes(a.status)
+    ['ASSIGNED', 'ACCEPTED', 'ATTENDED', 'MISSED', 'CANCELLED', 'REJECTED'].includes(a.status)
   );
 
   return (
     <div className="max-w-[1200px] mx-auto space-y-6">
       <div>
         <h1 className="text-xl md:text-2xl font-bold text-gray-800">My Appointments</h1>
-        <p className="text-sm text-gray-500 mt-1">Appointments assigned to you by your facility.</p>
+        <p className="text-sm text-gray-500 mt-1">
+          Appointments assigned to you by your facility — confirmed automatically.
+        </p>
       </div>
 
       {searchQuery && (
@@ -223,23 +234,8 @@ export default function AppointmentsPage() {
                     <td className="px-4 md:px-6 py-4">{getStatusBadge(apt.status)}</td>
                     <td className="px-4 md:px-6 py-4 text-right whitespace-nowrap">
                       <div className="flex justify-end items-center gap-2 flex-wrap">
-                        {apt.status === 'ASSIGNED' && (
-                          <>
-                            <button
-                              onClick={() => handleStatusUpdate(apt._id, 'ACCEPTED')}
-                              className="flex items-center gap-1 bg-green-50 text-green-700 px-2 md:px-3 py-1.5 rounded-lg text-xs font-bold hover:bg-green-100"
-                            >
-                              <CheckCircle size={14} /> Accept
-                            </button>
-                            <button
-                              onClick={() => handleStatusUpdate(apt._id, 'REJECTED')}
-                              className="flex items-center gap-1 bg-red-50 text-red-700 px-2 md:px-3 py-1.5 rounded-lg text-xs font-bold hover:bg-red-100"
-                            >
-                              <XCircle size={14} /> Reject
-                            </button>
-                          </>
-                        )}
-                        {apt.status === 'ACCEPTED' && (
+                        {/* Assignment is final — no Accept/Reject for ACCEPTED. Only finalise outcome. */}
+                        {(apt.status === 'ACCEPTED' || apt.status === 'ASSIGNED') && (
                           <>
                             <button
                               onClick={() => handleStatusUpdate(apt._id, 'ATTENDED')}
@@ -255,6 +251,7 @@ export default function AppointmentsPage() {
                             </button>
                           </>
                         )}
+
                         {apt.status === 'ATTENDED' && (
                           <button
                             onClick={() => openRecordModal(apt)}
@@ -263,6 +260,7 @@ export default function AppointmentsPage() {
                             <FileText size={14} /> Add Record
                           </button>
                         )}
+
                         {apt.status === 'MISSED' && (
                           <button
                             onClick={() => openFollowUpModal(apt)}
@@ -272,7 +270,6 @@ export default function AppointmentsPage() {
                           </button>
                         )}
 
-                        {/* WHATSAPP REMINDER BUTTON */}
                         {(apt.status === 'ACCEPTED' || apt.status === 'ASSIGNED') && apt.mother?.phone && (
                           <button
                             onClick={() => handleWhatsAppReminder(apt)}
@@ -292,9 +289,7 @@ export default function AppointmentsPage() {
         )}
       </div>
 
-      {/* ========================================= */}
-      {/* RECORD MODAL                              */}
-      {/* ========================================= */}
+      {/* RECORD MODAL */}
       {isRecordModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
           <div
@@ -337,9 +332,7 @@ export default function AppointmentsPage() {
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-gray-600 mb-1">
-                    Temperature (°C)
-                  </label>
+                  <label className="block text-xs font-medium text-gray-600 mb-1">Temperature (°C)</label>
                   <input
                     type="number"
                     value={recordForm.temperature}
@@ -348,9 +341,7 @@ export default function AppointmentsPage() {
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-gray-600 mb-1">
-                    Fetal Heart Rate (bpm)
-                  </label>
+                  <label className="block text-xs font-medium text-gray-600 mb-1">Fetal Heart Rate (bpm)</label>
                   <input
                     type="number"
                     value={recordForm.fetalHeartRate}
@@ -379,9 +370,7 @@ export default function AppointmentsPage() {
                   />
                 </div>
                 <div className="md:col-span-2">
-                  <label className="block text-xs font-medium text-gray-600 mb-1">
-                    Next Visit Date
-                  </label>
+                  <label className="block text-xs font-medium text-gray-600 mb-1">Next Visit Date</label>
                   <input
                     type="date"
                     value={recordForm.nextVisitDate}
@@ -413,9 +402,7 @@ export default function AppointmentsPage() {
         </div>
       )}
 
-      {/* ========================================= */}
-      {/* FOLLOW-UP MODAL                           */}
-      {/* ========================================= */}
+      {/* FOLLOW-UP MODAL */}
       {isFollowUpModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
           <div

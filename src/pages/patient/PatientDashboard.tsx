@@ -20,7 +20,6 @@ export default function PatientDashboard() {
   const [cancellingId, setCancellingId] = useState<string | null>(null);
   const [fullName, setFullName] = useState('Patient');
 
-  // ---- Load user name from localStorage ----
   useEffect(() => {
     try {
       const raw = localStorage.getItem('mamacare_user');
@@ -31,7 +30,6 @@ export default function PatientDashboard() {
     } catch {}
   }, []);
 
-  // ---- Fetch all dashboard data ----
   useEffect(() => {
     const fetchAll = async () => {
       setIsLoading(true);
@@ -161,7 +159,6 @@ export default function PatientDashboard() {
       case 'PENDING':
         return <span className="bg-orange-100 text-orange-700 px-2.5 py-1 rounded-md text-[10px] md:text-xs font-bold whitespace-nowrap">Pending Review</span>;
       case 'ASSIGNED':
-        return <span className="bg-purple-100 text-purple-700 px-2.5 py-1 rounded-md text-[10px] md:text-xs font-bold whitespace-nowrap">Doctor Assigned</span>;
       case 'ACCEPTED':
         return <span className="bg-[#E6F4F1] text-[#00765d] px-2.5 py-1 rounded-md text-[10px] md:text-xs font-bold whitespace-nowrap">Scheduled</span>;
       case 'REJECTED':
@@ -209,7 +206,7 @@ export default function PatientDashboard() {
   return (
     <div className="max-w-[1100px] mx-auto space-y-8">
 
-      {/* ===================== HERO ===================== */}
+      {/* HERO */}
       <div className="bg-[#E6F4F1] rounded-3xl p-6 md:p-8 flex flex-col md:flex-row items-start md:items-center justify-between gap-4 relative overflow-hidden">
         <div className="space-y-3 relative z-10">
           <h1 className="text-2xl md:text-3xl font-bold text-gray-900">
@@ -235,7 +232,6 @@ export default function PatientDashboard() {
           </div>
         </div>
 
-        {/* Illustration slot — swap for the PNG when you drop it in assets */}
         <div className="hidden md:flex w-44 h-44 items-center justify-center relative z-10">
           <svg viewBox="0 0 200 200" className="w-full h-full" aria-hidden="true">
             <rect x="55" y="90" width="90" height="70" rx="20" fill="#00765d" opacity="0.15" />
@@ -247,12 +243,11 @@ export default function PatientDashboard() {
         </div>
       </div>
 
-      {/* ===================== YOUR CARE SCHEDULE ===================== */}
+      {/* YOUR CARE SCHEDULE */}
       <div>
         <h2 className="text-lg font-bold text-gray-900 mb-3">Your care schedule</h2>
 
         <div className="grid grid-cols-1 lg:grid-cols-[2fr_1fr] gap-4">
-          {/* Next appointment card */}
           <div className="bg-white rounded-2xl border border-gray-100 p-6 shadow-sm">
             {isLoading ? (
               <div className="p-4 flex justify-center">
@@ -303,7 +298,6 @@ export default function PatientDashboard() {
             )}
           </div>
 
-          {/* Care reminders card */}
           <div className="bg-white rounded-2xl border border-gray-100 p-6 shadow-sm">
             <h3 className="font-bold text-gray-900 mb-4">Care reminders</h3>
             {isLoading ? (
@@ -332,7 +326,7 @@ export default function PatientDashboard() {
         </div>
       </div>
 
-      {/* ===================== QUICK ACTIONS ===================== */}
+      {/* QUICK ACTIONS */}
       <div>
         <h2 className="text-lg font-bold text-gray-900 mb-3">Quick actions</h2>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -360,7 +354,7 @@ export default function PatientDashboard() {
         </div>
       </div>
 
-      {/* ===================== YOUR MATERNAL CARE ===================== */}
+      {/* YOUR MATERNAL CARE */}
       <div className="bg-[#FFF7F0] rounded-2xl p-6 border border-orange-100">
         <h2 className="text-lg font-bold text-gray-900 mb-2">Your maternal care</h2>
         <p className="text-sm font-semibold text-[#00765d] mb-1">Pregnancy resources</p>
@@ -369,7 +363,7 @@ export default function PatientDashboard() {
         </p>
       </div>
 
-      {/* ===================== ALL APPOINTMENTS ===================== */}
+      {/* ALL APPOINTMENTS */}
       <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-6">
         <h2 className="text-lg font-bold text-gray-800 mb-4">All appointments</h2>
         {isLoading ? (

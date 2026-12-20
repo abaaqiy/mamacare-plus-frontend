@@ -21,6 +21,9 @@ import BookingConfirmedPage from './pages/BookingConfirmedPage';
 import PatientMessages from './pages/patient/PatientMessages';
 import PatientProfile from './pages/patient/PatientProfile';
 import HealthRecords from './pages/patient/HealthRecords';
+import PatientOnboarding from './pages/patient/PatientOnboarding';
+import PatientOnboardingStep2 from './pages/patient/patientOnboardingstep2';
+import PatientOnboardingStep3 from './pages/patient/patientOnboardingstep3';
 
 // Doctor Pages
 import OverviewPage from './pages/OverviewPage';
@@ -34,7 +37,6 @@ import FollowUpPage from './pages/FollowUpPage';
 import AdminDashboard from './pages/AdminDashboard';
 import AdminAppointments from './pages/AdminAppointments';
 import FacilityDashboard from './pages/FacilityDashboard';
-import PatientOnboarding from './pages/patient/PatientOnboarding';
 
 function App() {
   return (
@@ -51,8 +53,32 @@ function App() {
         <Route path="/verify-otp" element={<VerifyOtpPage />} />
         <Route path="/forgot-password" element={<ForgotPasswordPage />} />
         <Route path="/reset-password" element={<ResetPasswordPage />} />
-        <Route path="/" element={<SplashPage />} />
-        <Route path="/login" element={<LoginPage />} />
+
+        {/* Patient Onboarding (auth required, mothers only) */}
+        <Route
+          path="/patient/onboarding"
+          element={
+            <ProtectedRoute allowedRoles={['MOTHER']}>
+              <PatientOnboarding />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/patient/onboarding/step-2"
+          element={
+            <ProtectedRoute allowedRoles={['MOTHER']}>
+              <PatientOnboardingStep2 />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/patient/onboarding/step-3"
+          element={
+            <ProtectedRoute allowedRoles={['MOTHER']}>
+              <PatientOnboardingStep3 />
+            </ProtectedRoute>
+          }
+        />
 
         {/* Patient Routes */}
         <Route
@@ -104,16 +130,6 @@ function App() {
           <Route path="staff" element={<FacilityDashboard />} />
           <Route path="appointments" element={<FacilityDashboard />} />
         </Route>
-
-        {/* Patient Onboarding */}
-        <Route
-          path="/patient/onboarding"
-          element={
-            <ProtectedRoute allowedRoles={['MOTHER']}>
-              <PatientOnboarding />
-            </ProtectedRoute>
-          }
-        />
 
         {/* Platform Admin Routes */}
         <Route
