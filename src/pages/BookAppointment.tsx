@@ -38,20 +38,22 @@ type Facility = {
   state?: string;
 };
 
+type WorkingDay = {
+  start?: string;
+  end?: string;
+  isAvailable?: boolean;
+};
+
 type Doctor = {
   _id: string;
-  user?: { fullName?: string; email?: string; phone?: string };
+  user?: {
+    isActive: boolean; fullName?: string; email?: string; phone?: string 
+};
   fullName?: string;
   specialty?: string;
+  availabilityStatus?: 'AVAILABLE' | 'UNAVAILABLE';
+  workingHours?: Record<string, WorkingDay> & { [key: string]: any };
   availability?: Array<{
-    dayOfWeek?: string;
-    weekday?: string;
-    startTime?: string;
-    endTime?: string;
-    start?: string;
-    end?: string;
-  }>;
-  workingHours?: Array<{
     dayOfWeek?: string;
     weekday?: string;
     startTime?: string;
@@ -74,11 +76,13 @@ type PriorAppointment = {
   facility?: { _id?: string; name?: string } | string;
 };
 
+const DAY_NAMES = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
+
 function getDayName(dateStr: string): string {
   if (!dateStr) return '';
   const d = new Date(`${dateStr}T00:00:00`);
   if (isNaN(d.getTime())) return '';
-  return d.toLocaleDateString('en-US', { weekday: 'long' });
+  return DAY_NAMES[d.getDay()];
 }
 
 function timeToMinutes(t: string): number {
@@ -100,17 +104,56 @@ function generateSlots(start: string, end: string): string[] {
   return slots;
 }
 
+// Returns working intervals for a doctor on a given weekday.
+// Supports both `workingHours: { monday: { start, end, isAvailable } }` (backend model)
+// and legacy array `availability: [{ weekday, startTime, endTime }]`.
+function getDoctorIntervalsForDay(
+  doctor: Doctor,
+  dayKey: string
+): Array<{ start: string; end: string }> {
+  if (doctor.availabilityStatus && doctor.availabilityStatus !== 'AVAILABLE') {
+    return [];
+  }
+
+  const intervals: Array<{ start: string; end: string }> = [];
+
+  const wh = doctor.workingHours;
+  if (wh && typeof wh === 'object' && !Array.isArray(wh)) {
+    const entry = wh[dayKey];
+    if (entry && entry.isAvailable) {
+      intervals.push({
+        start: entry.start || '08:00',
+        end: entry.end || '17:00',
+      });
+    }
+  }
+
+  if (Array.isArray(doctor.availability)) {
+    doctor.availability.forEach((slot) => {
+      const d = String(slot.dayOfWeek || slot.weekday || '').toLowerCase();
+      if (d === dayKey) {
+        intervals.push({
+          start: slot.startTime || slot.start || '08:00',
+          end: slot.endTime || slot.end || '17:00',
+        });
+      }
+    });
+  }
+
+  return intervals;
+}
+
 function doctorWorksAt(doctor: Doctor, dateStr: string, timeStr: string): boolean {
   if (!dateStr || !timeStr) return false;
-  const day = getDayName(dateStr).toLowerCase();
-  const schedule = doctor.availability || doctor.workingHours || [];
-  if (!Array.isArray(schedule) || schedule.length === 0) return false;
+  const day = getDayName(dateStr);
+  if (!day) return false;
+  const intervals = getDoctorIntervalsForDay(doctor, day);
+  if (intervals.length === 0) return false;
+
   const selectedMin = timeToMinutes(timeStr);
-  return schedule.some((slot) => {
-    const slotDay = String(slot.dayOfWeek || slot.weekday || '').toLowerCase();
-    if (slotDay !== day) return false;
-    const s = timeToMinutes(slot.startTime || slot.start || '08:00');
-    const e = timeToMinutes(slot.endTime || slot.end || '17:00');
+  return intervals.some(({ start, end }) => {
+    const s = timeToMinutes(start);
+    const e = timeToMinutes(end);
     return selectedMin >= s && selectedMin < e;
   });
 }
@@ -327,7 +370,7 @@ export default function BookAppointment() {
     }
   };
 
-  // 5. Time slots
+  // 5. Time slots — ONLY from doctors marked AVAILABLE and working that day
   useEffect(() => {
     if (!facilityId || !date) {
       setAvailableSlots([]);
@@ -342,16 +385,13 @@ export default function BookAppointment() {
       .then((res: any) => {
         if (cancelled) return;
         const workers: Doctor[] = extractList(res.data);
-        const day = getDayName(date).toLowerCase();
+        const day = getDayName(date);
         const slotSet = new Set<string>();
 
         workers.forEach((doc) => {
-          const schedule = doc.availability || doc.workingHours || [];
-          schedule.forEach((s) => {
-            const slotDay = String(s.dayOfWeek || s.weekday || '').toLowerCase();
-            if (slotDay !== day) return;
-            const start = s.startTime || s.start || '08:00';
-            const end = s.endTime || s.end || '17:00';
+          if (doc.user && doc.user.isActive === false) return;
+          const intervals = getDoctorIntervalsForDay(doc, day);
+          intervals.forEach(({ start, end }) => {
             generateSlots(start, end).forEach((t) => slotSet.add(t));
           });
         });
@@ -368,7 +408,7 @@ export default function BookAppointment() {
     };
   }, [facilityId, date]);
 
-  // 6. Doctors
+  // 6. Doctors — only AVAILABLE, working at selected date & time, matching specialty
   useEffect(() => {
     if (!facilityId || !date || !time) {
       setDoctors([]);
@@ -387,6 +427,8 @@ export default function BookAppointment() {
         const workers: Doctor[] = extractList(res.data);
 
         const filtered = workers.filter((doc) => {
+          if (doc.user && doc.user.isActive === false) return false;
+          if (doc.availabilityStatus && doc.availabilityStatus !== 'AVAILABLE') return false;
           if (!doctorWorksAt(doc, date, time)) return false;
           if (specialtyFilter.length > 0) {
             const spec = String(doc.specialty || '').toLowerCase();
@@ -719,7 +761,7 @@ export default function BookAppointment() {
             </p>
           ) : availableSlots.length === 0 ? (
             <div className="flex items-center gap-2 text-xs text-[#E29A6A] bg-[#FFF7F0] rounded-lg px-3 py-2">
-              <AlertCircle size={14} /> No working hours found for this date. Try another day.
+              <AlertCircle size={14} /> No doctors are available on this date. Try another day.
             </div>
           ) : (
             <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 gap-2">
@@ -761,7 +803,7 @@ export default function BookAppointment() {
             </p>
           ) : doctors.length === 0 ? (
             <div className="flex items-center gap-2 text-xs text-red-600 bg-red-50 rounded-lg px-3 py-2">
-              <AlertCircle size={14} /> No doctors match this specialty and time. Try another slot.
+              <AlertCircle size={14} /> No doctors are available at this time for the selected specialty.
             </div>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
