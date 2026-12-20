@@ -29,6 +29,7 @@ import AvailabilityPage from './pages/AvailabilityPage';
 import MessagesPage from './pages/MessagesPage';
 import AttendancePage from './pages/AttendancePage';
 import FollowUpPage from './pages/FollowUpPage';
+import DoctorProfile from './pages/doctor/DoctorProfile';
 
 // Admin Pages
 import AdminDashboard from './pages/AdminDashboard';
@@ -86,6 +87,7 @@ function App() {
           <Route path="messages" element={<MessagesPage />} />
           <Route path="attendance" element={<AttendancePage />} />
           <Route path="follow-up" element={<FollowUpPage />} />
+          <Route path="profile" element={<DoctorProfile />} />
         </Route>
 
         {/* Facility Admin Routes */}

@@ -3,7 +3,7 @@ import { Outlet, Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   Bell, LogOut, Search, Calendar, MessageSquare, Activity,
   LayoutDashboard, Menu, X, CheckCircle, Building2, Stethoscope,
-  ShieldCheck, Users, Clock,
+  ShieldCheck, Users, Clock, User,
 } from 'lucide-react';
 import logo from '../assets/mamacare-logo.png';
 import { getWorkerAppointments } from '../api/appointments';
@@ -22,7 +22,6 @@ export default function DashboardLayout() {
   const location = useLocation();
   const navigate = useNavigate();
 
-  // Auto-logout after 5 minutes of inactivity
   useInactivityTimeout(5 * 60 * 1000);
 
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
@@ -100,6 +99,7 @@ export default function DashboardLayout() {
         { name: 'Messages', path: '/doctor/messages', icon: <MessageSquare size={18} /> },
         { name: 'Attendance', path: '/doctor/attendance', icon: <Activity size={18} /> },
         { name: 'Follow-up', path: '/doctor/follow-up', icon: <CheckCircle size={18} /> },
+        { name: 'Profile', path: '/doctor/profile', icon: <User size={18} /> },
       ];
 
   useEffect(() => {
@@ -222,7 +222,13 @@ export default function DashboardLayout() {
             </div>
           )}
 
-          <div className="flex items-center gap-3 border-l pl-4 border-gray-200">
+          <button
+            type="button"
+            onClick={() => isWorker && navigate('/doctor/profile')}
+            className={`flex items-center gap-3 border-l pl-4 border-gray-200 ${
+              isWorker ? 'cursor-pointer hover:opacity-80 transition-opacity' : 'cursor-default'
+            }`}
+          >
             <div className="text-right hidden sm:block">
               <div className="flex items-center justify-end gap-1.5">
                 <p className="text-sm font-bold text-gray-900">{displayName}</p>
@@ -239,7 +245,7 @@ export default function DashboardLayout() {
             >
               {initial}
             </div>
-          </div>
+          </button>
 
           <button
             onClick={handleLogout}
