@@ -42,10 +42,11 @@ export default function PatientOnboardingStep3() {
     try {
       localStorage.setItem('mamacare_onboarding_step3', JSON.stringify(formData));
 
-      // Optional sync to backend (non-blocking)
+      // Sync to backend — includes onboardingComplete: true so LoginPage stops redirecting here
       await axiosClient.patch('/auth/profile', {
         preferredChannel: formData.preferredChannel,
         healthTopics: formData.topics,
+        onboardingComplete: true,
       }).catch(() => {});
 
       toast.success('Onboarding complete!');
@@ -162,7 +163,7 @@ export default function PatientOnboardingStep3() {
                   disabled={isSubmitting}
                   className="w-full sm:w-auto min-w-[160px] bg-[#007A70] hover:bg-[#00665E] text-white font-semibold py-3 px-10 rounded-lg shadow-sm transition-all disabled:opacity-60 flex items-center justify-center gap-2"
                 >
-                  {isSubmitting ? <Loader2 className="animate-spin" size={18} /> : 'Next'}
+                  {isSubmitting ? <Loader2 className="animate-spin" size={18} /> : 'Finish'}
                 </button>
               </div>
             </form>
