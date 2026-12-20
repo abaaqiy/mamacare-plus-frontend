@@ -10,23 +10,8 @@ import {
   AlertCircle,
 } from 'lucide-react';
 import { toast } from 'sonner';
-import axios from 'axios';
+import axiosClient from '../api/axiosClient';
 import { NIGERIAN_STATES, getLgasForState } from '../data/nigerianLgas';
-
-const axiosClient = axios.create({
-  baseURL: import.meta.env.VITE_API_URL || '/api',
-});
-
-axiosClient.interceptors.request.use((config) => {
-  const token =
-    localStorage.getItem('token') ||
-    localStorage.getItem('accessToken') ||
-    localStorage.getItem('mamacare_token');
-  if (token) {
-    config.headers.Authorization = `Bearer ${token}`;
-  }
-  return config;
-});
 
 const APPOINTMENT_TYPES = [
   'Antenatal',
@@ -47,8 +32,9 @@ const APPOINTMENT_SPECIALTY_MAP: Record<string, string[]> = {
 type Facility = {
   _id: string;
   name: string;
-  address?: string;
+  addressText?: string;
   city?: string;
+  lga?: string;
   state?: string;
 };
 
@@ -92,7 +78,7 @@ function getDayName(dateStr: string): string {
   if (!dateStr) return '';
   const d = new Date(`${dateStr}T00:00:00`);
   if (isNaN(d.getTime())) return '';
-  return d.toLocaleDateString('en-US', { weekday: 'long' }); // e.g. "Monday"
+  return d.toLocaleDateString('en-US', { weekday: 'long' });
 }
 
 function timeToMinutes(t: string): number {
@@ -119,9 +105,7 @@ function doctorWorksAt(doctor: Doctor, dateStr: string, timeStr: string): boolea
   const day = getDayName(dateStr).toLowerCase();
   const schedule = doctor.availability || doctor.workingHours || [];
   if (!Array.isArray(schedule) || schedule.length === 0) return false;
-
   const selectedMin = timeToMinutes(timeStr);
-
   return schedule.some((slot) => {
     const slotDay = String(slot.dayOfWeek || slot.weekday || '').toLowerCase();
     if (slotDay !== day) return false;
@@ -131,10 +115,37 @@ function doctorWorksAt(doctor: Doctor, dateStr: string, timeStr: string): boolea
   });
 }
 
+function normalizeFacility(f: any): Facility {
+  const addrObj = typeof f?.address === 'object' && f?.address !== null ? f.address : null;
+  const city = String(f?.city || addrObj?.city || addrObj?.lga || '');
+  const lga = String(addrObj?.lga || f?.lga || addrObj?.city || f?.city || '');
+  const st = String(f?.state || addrObj?.state || '');
+  const rawAddr = typeof f?.address === 'string' ? f.address.trim() : '';
+  const addressText = rawAddr || [city, st].filter(Boolean).join(', ') || undefined;
+  return {
+    _id: String(f?._id || f?.id || ''),
+    name: String(f?.name || 'Healthcare Facility'),
+    addressText,
+    city,
+    lga,
+    state: st,
+  };
+}
+
+function extractList(resData: any): any[] {
+  if (Array.isArray(resData)) return resData;
+  if (Array.isArray(resData?.facilities)) return resData.facilities;
+  if (Array.isArray(resData?.healthcareWorkers)) return resData.healthcareWorkers;
+  if (Array.isArray(resData?.workers)) return resData.workers;
+  if (Array.isArray(resData?.doctors)) return resData.doctors;
+  if (Array.isArray(resData?.data)) return resData.data;
+  return [];
+}
+
 export default function BookAppointment() {
   const navigate = useNavigate();
 
-  const cachedUser = useMemo(() => {
+  const cachedUser = useMemo<Record<string, any>>(() => {
     try {
       return JSON.parse(localStorage.getItem('mamacare_user') || '{}');
     } catch {
@@ -142,26 +153,35 @@ export default function BookAppointment() {
     }
   }, []);
 
-  // Extract assigned facility from signup/login user details
-  const assignedFacilityFromUser: Facility | null = useMemo(() => {
+  const initialAssignedFacility = useMemo<Facility | null>(() => {
     const f = cachedUser?.facility;
-    if (f && typeof f === 'object' && f._id) {
-      return { _id: f._id, name: f.name || 'Assigned Facility', address: f.address };
+    if (f && typeof f === 'object' && (f._id || f.id)) {
+      return normalizeFacility(f);
+    }
+    if (typeof f === 'string' && f) {
+      return { _id: f, name: 'Assigned Facility' };
     }
     if (cachedUser?.facilityId) {
-      return { _id: String(cachedUser.facilityId), name: cachedUser.facilityName || 'Assigned Facility' };
+      return {
+        _id: String(cachedUser.facilityId),
+        name: String(cachedUser.facilityName || 'Assigned Facility'),
+      };
     }
     return null;
   }, [cachedUser]);
 
   const [appointmentType, setAppointmentType] = useState('');
-  const [facilityId, setFacilityId] = useState(assignedFacilityFromUser?._id || '');
-  const [facilityLocked, setFacilityLocked] = useState(Boolean(assignedFacilityFromUser?._id));
-  const [selectedFacility, setSelectedFacility] = useState<Facility | null>(assignedFacilityFromUser);
+  const [facilityId, setFacilityId] = useState<string>(initialAssignedFacility?._id || '');
+  const [selectedFacility, setSelectedFacility] = useState<Facility | null>(
+    initialAssignedFacility
+  );
+  const [facilityLocked, setFacilityLocked] = useState<boolean>(
+    Boolean(initialAssignedFacility?._id)
+  );
 
-  const [state, setState] = useState(cachedUser?.state || '');
-  const [lga, setLga] = useState(cachedUser?.city || cachedUser?.lga || '');
-  const [facilities, setFacilities] = useState<Facility[]>([]);
+  const [state, setState] = useState<string>(String(cachedUser?.state || ''));
+  const [lga, setLga] = useState<string>(String(cachedUser?.city || cachedUser?.lga || ''));
+  const [allFacilities, setAllFacilities] = useState<Facility[]>([]);
   const [loadingFacilities, setLoadingFacilities] = useState(false);
 
   const [date, setDate] = useState('');
@@ -180,35 +200,30 @@ export default function BookAppointment() {
   const [notes, setNotes] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
-  const lgas = getLgasForState(state);
+  const lgas: string[] = getLgasForState(state);
 
-  // 1. Hydrate fresh facility/user from /auth/me and/or /facilities
+  // 1. Hydrate /auth/me
   useEffect(() => {
     let cancelled = false;
     axiosClient
       .get('/auth/me')
-      .then((res) => {
+      .then((res: any) => {
         if (cancelled) return;
         const u = res.data?.user;
         if (!u) return;
         localStorage.setItem('mamacare_user', JSON.stringify(u));
 
-        if (u.state) setState((prev: any) => prev || u.state);
-        if (u.city || u.lga) setLga((prev: any) => prev || u.city || u.lga);
+        setState((prev) => prev || String(u.state || ''));
+        setLga((prev) => prev || String(u.city || u.lga || ''));
 
         const f = u.facility;
-        if (f && typeof f === 'object' && f._id) {
-          const fac: Facility = {
-            _id: f._id,
-            name: f.name || 'Assigned Facility',
-            address: f.address,
-          };
+        if (f && typeof f === 'object' && (f._id || f.id)) {
+          const fac = normalizeFacility(f);
           setFacilityId(fac._id);
           setSelectedFacility(fac);
           setFacilityLocked(true);
-        } else if (u.facility && typeof u.facility === 'string') {
-          // Only string ID present — fetch facility name from list
-          setFacilityId(u.facility);
+        } else if (typeof f === 'string' && f) {
+          setFacilityId(f);
           setFacilityLocked(true);
         }
       })
@@ -219,53 +234,74 @@ export default function BookAppointment() {
     };
   }, []);
 
-  // 2. If facilityId is locked but facility name is missing, resolve it via /facilities
+  // 2. Fetch facilities list once
   useEffect(() => {
-    if (!facilityId || selectedFacility?.name) return;
-    axiosClient
-      .get('/facilities')
-      .then((res) => {
-        const list: Facility[] = res.data?.facilities || res.data?.data || [];
-        const match = list.find((f) => f._id === facilityId);
-        if (match) {
-          setSelectedFacility(match);
-          if (match.city) setLga((prev: any) => prev || match.city || '');
-          if (match.state) setState((prev: any) => prev || match.state || '');
-        }
-      })
-      .catch(() => {});
-  }, [facilityId, selectedFacility]);
-
-  // 3. If facility is NOT locked (user has no assigned facility), allow choosing by State/LGA
-  useEffect(() => {
-    if (facilityLocked || !lga) return;
     let cancelled = false;
     setLoadingFacilities(true);
     axiosClient
-      .get('/facilities', { params: { city: lga, state } })
-      .then((res) => {
+      .get('/facilities', { params: { includeInactive: true } })
+      .then((res: any) => {
         if (cancelled) return;
-        const list = res.data?.facilities || res.data?.data || [];
-        setFacilities(Array.isArray(list) ? list : []);
+        const list: Facility[] = extractList(res.data)
+          .map(normalizeFacility)
+          .filter((f) => f._id);
+        setAllFacilities(list);
+        setSelectedFacility((prev) => {
+          if (prev && prev.name && prev.name !== 'Assigned Facility') return prev;
+          if (facilityId) {
+            const match = list.find((f) => f._id === facilityId);
+            if (match) return match;
+          }
+          return prev;
+        });
       })
       .catch(() => {
-        if (!cancelled) setFacilities([]);
+        if (!cancelled) setAllFacilities([]);
       })
       .finally(() => {
         if (!cancelled) setLoadingFacilities(false);
       });
+
     return () => {
       cancelled = true;
     };
-  }, [facilityLocked, lga, state]);
+  }, [facilityId]);
 
-  // 4. Fetch prior appointments when Follow-up selected
+  // 3. Derive facilities list filtered by State/LGA
+  const facilities = useMemo<Facility[]>(() => {
+    if (facilityLocked) return [];
+    let list = allFacilities;
+
+    if (state) {
+      const sLower = state.toLowerCase().trim();
+      const stateMatched = list.filter((f) => {
+        if (!f.state) return true;
+        const fState = f.state.toLowerCase().trim();
+        return fState === sLower || fState.includes(sLower) || sLower.includes(fState);
+      });
+      if (stateMatched.length > 0) list = stateMatched;
+    }
+
+    if (lga) {
+      const lLower = lga.toLowerCase().trim();
+      const lgaMatched = list.filter((f) => {
+        const fc = (f.city || '').toLowerCase();
+        const fl = (f.lga || '').toLowerCase();
+        return fc.includes(lLower) || fl.includes(lLower);
+      });
+      if (lgaMatched.length > 0) list = lgaMatched;
+    }
+
+    return list;
+  }, [allFacilities, facilityLocked, state, lga]);
+
+  // 4. Follow-up prior appointments
   useEffect(() => {
     if (appointmentType !== 'Follow-up') return;
     setLoadingPriors(true);
     axiosClient
       .get('/appointments/my-appointments')
-      .then((res) => {
+      .then((res: any) => {
         const list: PriorAppointment[] = res.data?.appointments || res.data?.data || [];
         const eligible = (Array.isArray(list) ? list : []).filter(
           (a) => a.status === 'ATTENDED' || a.status === 'MISSED'
@@ -276,22 +312,22 @@ export default function BookAppointment() {
       .finally(() => setLoadingPriors(false));
   }, [appointmentType]);
 
-  // When prior appointment is picked, lock its facility and preselect doctor if present
   const handleSelectPrior = (priorId: string) => {
     setSelectedPriorId(priorId);
     const prior = priorAppointments.find((p) => p._id === priorId);
     if (!prior) return;
-    const facId = typeof prior.facility === 'object' ? prior.facility?._id : prior.facility;
+    const facObj = typeof prior.facility === 'object' ? prior.facility : null;
+    const facId = facObj?._id || (typeof prior.facility === 'string' ? prior.facility : '');
     if (facId) {
       setFacilityId(facId);
       setFacilityLocked(true);
-      if (typeof prior.facility === 'object' && prior.facility) {
-        setSelectedFacility({ _id: facId, name: prior.facility.name || 'Facility' });
-      }
+      const match = allFacilities.find((f) => f._id === facId);
+      if (facObj) setSelectedFacility(normalizeFacility(facObj));
+      else if (match) setSelectedFacility(match);
     }
   };
 
-  // 5. Fetch time slots once facility + date chosen
+  // 5. Time slots
   useEffect(() => {
     if (!facilityId || !date) {
       setAvailableSlots([]);
@@ -302,15 +338,13 @@ export default function BookAppointment() {
     setLoadingSlots(true);
 
     axiosClient
-      .get('/healthcare-workers', {
-        params: { facilityId },
-      })
-      .then((res) => {
+      .get('/healthcare-workers', { params: { facilityId } })
+      .then((res: any) => {
         if (cancelled) return;
-        const workers: Doctor[] = res.data?.healthcareWorkers || res.data?.workers || res.data?.data || [];
-        // Union all doctors' working intervals for the chosen weekday
+        const workers: Doctor[] = extractList(res.data);
         const day = getDayName(date).toLowerCase();
         const slotSet = new Set<string>();
+
         workers.forEach((doc) => {
           const schedule = doc.availability || doc.workingHours || [];
           schedule.forEach((s) => {
@@ -321,6 +355,7 @@ export default function BookAppointment() {
             generateSlots(start, end).forEach((t) => slotSet.add(t));
           });
         });
+
         setAvailableSlots(Array.from(slotSet).sort());
       })
       .catch(() => setAvailableSlots([]))
@@ -333,7 +368,7 @@ export default function BookAppointment() {
     };
   }, [facilityId, date]);
 
-  // 6. Fetch doctors ONLY when facility + date + time are chosen
+  // 6. Doctors
   useEffect(() => {
     if (!facilityId || !date || !time) {
       setDoctors([]);
@@ -347,22 +382,21 @@ export default function BookAppointment() {
 
     axiosClient
       .get('/healthcare-workers', { params: { facilityId } })
-      .then((res) => {
+      .then((res: any) => {
         if (cancelled) return;
-        const workers: Doctor[] = res.data?.healthcareWorkers || res.data?.workers || res.data?.data || [];
+        const workers: Doctor[] = extractList(res.data);
+
         const filtered = workers.filter((doc) => {
-          // Check working schedule covers selected date & time
           if (!doctorWorksAt(doc, date, time)) return false;
-          // Check specialty matches appointment type (if mapping exists)
           if (specialtyFilter.length > 0) {
             const spec = String(doc.specialty || '').toLowerCase();
             if (!specialtyFilter.some((allowed) => spec.includes(allowed))) return false;
           }
           return true;
         });
+
         setDoctors(filtered);
 
-        // If this was a Follow-up and prior doctor is still available, preselect them
         if (appointmentType === 'Follow-up' && selectedPriorId) {
           const prior = priorAppointments.find((p) => p._id === selectedPriorId);
           const priorDoctorName = prior?.doctor?.fullName || prior?.doctor?.user?.fullName;
@@ -395,7 +429,8 @@ export default function BookAppointment() {
 
   const handleFacilitySelect = (id: string) => {
     setFacilityId(id);
-    const match = facilities.find((f) => f._id === id) || null;
+    const match =
+      facilities.find((f) => f._id === id) || allFacilities.find((f) => f._id === id) || null;
     setSelectedFacility(match);
     setDate('');
     setTime('');
@@ -416,7 +451,6 @@ export default function BookAppointment() {
 
     setSubmitting(true);
     try {
-      // Embed follow-up reference in reason text if applicable
       let finalReason = notes.trim();
       if (appointmentType === 'Follow-up' && selectedPriorId) {
         const prior = priorAppointments.find((p) => p._id === selectedPriorId);
@@ -506,7 +540,7 @@ export default function BookAppointment() {
           )}
         </div>
 
-        {/* FOLLOW-UP PRIOR APPOINTMENT PICKER */}
+        {/* FOLLOW-UP PICKER */}
         {appointmentType === 'Follow-up' && (
           <div className="bg-[#FFF7F0] border border-[#E29A6A]/40 rounded-xl p-4 space-y-2">
             <label className="block text-sm font-semibold text-[#004D40]">
@@ -544,7 +578,7 @@ export default function BookAppointment() {
           </div>
         )}
 
-        {/* 2. FACILITY (auto-fetched from sign-up, or selectable) */}
+        {/* 2. FACILITY */}
         <div>
           <label className="block text-sm font-semibold text-[#004D40] mb-2">
             2. Facility
@@ -560,9 +594,9 @@ export default function BookAppointment() {
                   <p className="text-sm font-semibold text-[#004D40] truncate">
                     {selectedFacility.name}
                   </p>
-                  <p className="text-xs text-gray-500">
+                  <p className="text-xs text-gray-500 truncate">
                     Auto-filled from your sign-up details
-                    {selectedFacility.address ? ` · ${selectedFacility.address}` : ''}
+                    {selectedFacility.addressText ? ` · ${selectedFacility.addressText}` : ''}
                   </p>
                 </div>
               </div>
@@ -594,7 +628,7 @@ export default function BookAppointment() {
                     className={inputClass}
                   >
                     <option value="">Select state...</option>
-                    {NIGERIAN_STATES.map((s) => (
+                    {NIGERIAN_STATES.map((s: string) => (
                       <option key={s} value={s}>{s}</option>
                     ))}
                   </select>
@@ -614,7 +648,7 @@ export default function BookAppointment() {
                     <option value="">
                       {state ? 'Select LGA...' : 'Select state first...'}
                     </option>
-                    {lgas.map((item) => (
+                    {lgas.map((item: string) => (
                       <option key={item} value={item}>{item}</option>
                     ))}
                   </select>
@@ -624,22 +658,22 @@ export default function BookAppointment() {
               <select
                 value={facilityId}
                 onChange={(e) => handleFacilitySelect(e.target.value)}
-                disabled={!lga || loadingFacilities}
+                disabled={!state || loadingFacilities}
                 className={inputClass}
                 required
               >
                 <option value="">
-                  {!lga
-                    ? 'Select an LGA first...'
+                  {!state
+                    ? 'Select a state first...'
                     : loadingFacilities
                       ? 'Loading facilities...'
                       : facilities.length === 0
-                        ? 'No facilities found in this LGA'
+                        ? 'No facilities available in this area'
                         : 'Select facility...'}
                 </option>
                 {facilities.map((f) => (
                   <option key={f._id} value={f._id}>
-                    {f.name}{f.address ? ` — ${f.address}` : ''}
+                    {f.name}{f.addressText ? ` — ${f.addressText}` : ''}
                   </option>
                 ))}
               </select>
