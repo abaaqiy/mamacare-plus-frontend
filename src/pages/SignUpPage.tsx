@@ -26,7 +26,7 @@ export default function SignUpPage() {
   const [showConfirm, setShowConfirm] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  // Fetch facilities when LGA changes (falls back to state-wide if backend returns all)
+  // Fetch facilities dynamically when State/LGA changes
   useEffect(() => {
     if (!formData.lga) {
       setFacilities([]);
@@ -34,11 +34,18 @@ export default function SignUpPage() {
     }
     let cancelled = false;
     setLoadingFacilities(true);
+
     axiosClient
-      .get('/facilities', { params: { city: formData.lga, state: formData.state } })
+      .get('/facilities', {
+        params: {
+          city: formData.lga,
+          state: formData.state,
+        },
+      })
       .then((res) => {
         if (cancelled) return;
-        const list = res.data?.facilities || res.data?.data || [];
+        // Handle different possible backend response shapes
+        const list = res.data?.facilities || res.data?.data || res.data || [];
         setFacilities(Array.isArray(list) ? list : []);
       })
       .catch(() => {
@@ -47,6 +54,7 @@ export default function SignUpPage() {
       .finally(() => {
         if (!cancelled) setLoadingFacilities(false);
       });
+
     return () => {
       cancelled = true;
     };
@@ -57,7 +65,7 @@ export default function SignUpPage() {
     setFormData((prev) => ({
       ...prev,
       [name]: value,
-      // reset dependent fields
+      // Reset dependent fields when parent changes
       ...(name === 'state' ? { lga: '', facilityId: '' } : {}),
       ...(name === 'lga' ? { facilityId: '' } : {}),
     }));
@@ -88,11 +96,11 @@ export default function SignUpPage() {
         role: 'MOTHER',
         status: formData.status,
         state: formData.state,
-        city: formData.lga, // backend stores LGA in `city`
+        city: formData.lga, // Backend model still uses `city` field to store LGA
         facilityId: formData.facilityId || undefined,
       };
 
-      // Save payload for OTP resend
+      // Save payload for OTP resend & persistence
       sessionStorage.setItem('otp_signup_payload', JSON.stringify(payload));
       sessionStorage.setItem('otp_email', payload.email);
       sessionStorage.setItem('otp_purpose', 'SIGNUP');
@@ -115,8 +123,10 @@ export default function SignUpPage() {
   };
 
   const inputClass =
-    'w-full px-3.5 py-2.5 bg-white border border-gray-200 rounded-lg text-sm text-gray-800 focus:outline-none focus:ring-2 focus:ring-[#007A70]/25 focus:border-[#007A70] transition-all';
+    'w-full px-3.5 py-2.5 bg-white border border-gray-200 rounded-lg text-sm text-gray-800 focus:outline-none focus:ring-2 focus:ring-[#007A70]/25 focus:border-[#007A70] transition-all disabled:bg-gray-50 disabled:text-gray-400';
   const labelClass = 'block text-sm font-semibold text-gray-800 mb-1.5';
+  
+  // Get LGA list for the currently selected state
   const lgas = getLgasForState(formData.state);
 
   return (
@@ -232,7 +242,9 @@ export default function SignUpPage() {
                     disabled={!formData.state}
                     required
                   >
-                    <option value="">{formData.state ? 'Select LGA...' : 'Select state first...'}</option>
+                    <option value="">
+                      {formData.state ? 'Select LGA...' : 'Select state first...'}
+                    </option>
                     {lgas.map((lga) => (
                       <option key={lga} value={lga}>{lga}</option>
                     ))}

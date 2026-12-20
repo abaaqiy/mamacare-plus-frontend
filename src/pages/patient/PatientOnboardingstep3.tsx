@@ -42,7 +42,7 @@ export default function PatientOnboardingStep3() {
     try {
       localStorage.setItem('mamacare_onboarding_step3', JSON.stringify(formData));
 
-      // Sync to backend — includes onboardingComplete: true so LoginPage stops redirecting here
+      // Sync to backend — includes onboardingComplete: true
       await axiosClient.patch('/auth/profile', {
         preferredChannel: formData.preferredChannel,
         healthTopics: formData.topics,
@@ -108,7 +108,6 @@ export default function PatientOnboardingStep3() {
                     className={inputClass}
                   >
                     <option value="">Use my assigned facility</option>
-                    {/* Populate dynamically if desired */}
                   </select>
                 </div>
 
