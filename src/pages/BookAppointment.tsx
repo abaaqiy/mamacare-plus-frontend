@@ -209,6 +209,7 @@ export default function BookAppointment() {
 
       const res = await axiosClient.post('/appointments', {
         facilityId: selectedFacility._id,
+        healthcareWorkerId: selectedDoctor._id,
         scheduledAt,
         reason,
       });
@@ -216,7 +217,33 @@ export default function BookAppointment() {
       toast.success('Appointment booked!');
       navigate(`/patient/booking-confirmed/${res.data.appointment._id}`);
     } catch (err: any) {
-      toast.error(err.response?.data?.message || 'Failed to book appointment.');
+      const status = err.response?.status;
+      const backendMsg = err.response?.data?.message;
+
+      console.error('[BookAppointment] Failed:', {
+        status,
+        backendMsg,
+        raw: err.response?.data,
+      });
+
+      if (status === 401) {
+        toast.error('Your session expired. Please log in again.');
+        navigate('/login');
+        return;
+      }
+      if (status === 403) {
+        toast.error(backendMsg || 'You are not authorised to book appointments. Please log in as a patient.');
+        return;
+      }
+      if (status === 404) {
+        toast.error(backendMsg || 'Facility or doctor no longer available. Please refresh and try again.');
+        return;
+      }
+      if (status === 400 || status === 409) {
+        toast.error(backendMsg || 'Please check your booking details and try again.');
+        return;
+      }
+      toast.error(backendMsg || 'Could not book appointment. Please try again.');
     } finally {
       setIsBooking(false);
     }
@@ -224,7 +251,6 @@ export default function BookAppointment() {
 
   return (
     <div className="max-w-[1200px] mx-auto space-y-6">
-      {/* Back button */}
       <button
         onClick={() => navigate(-1)}
         className="flex items-center gap-2 text-sm text-gray-600 hover:text-gray-900"
@@ -237,7 +263,6 @@ export default function BookAppointment() {
         <p className="text-sm text-gray-500 mt-1">Schedule a new appointment</p>
       </div>
 
-      {/* Main grid: form + calendar/slots */}
       <div className="grid grid-cols-1 lg:grid-cols-[1fr_380px] gap-6">
         <main>
           <form onSubmit={handleBook} className="bg-white rounded-2xl p-6 shadow-sm space-y-6">
