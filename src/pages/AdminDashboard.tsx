@@ -14,17 +14,14 @@ import {
 
 type Tab = 'overview' | 'facilities' | 'workers' | 'patients';
 
+// Doctor-only specialties — Nursing / Midwifery / Neonatology removed
 const SPECIALTY_OPTIONS = [
   'General Medicine',
-  'Nursing',
   'Obstetrics & Gynecology',
   'Pediatrics',
   'Internal Medicine',
   'Family Medicine',
   'General Surgery',
-  'Midwifery',
-  'Neonatology',
-  'Maternal-Fetal Medicine',
   'Other',
 ];
 
@@ -290,6 +287,23 @@ export default function AdminDashboard() {
       return { name: found?.name || 'Assigned', isAssigned: true };
     }
     return { name: mother.facility.name || 'Assigned', isAssigned: true };
+  };
+
+  // Facility assignment dropdown filter — only facilities in the patient's state
+  const getFacilityOptionsFor = (mother: any) => {
+    return facilities
+      .filter((f: any) => f.isActive)
+      .filter((f: any) => {
+        if (!mother.state) return true;
+        const fState = (f.address?.state || '').toLowerCase().trim();
+        const mState = (mother.state || '').toLowerCase().trim();
+        if (!fState || !mState) return true;
+        return (
+          fState === mState ||
+          fState.includes(mState) ||
+          mState.includes(fState)
+        );
+      });
   };
 
   // ---------- SEARCH FILTERS ----------
@@ -687,6 +701,7 @@ export default function AdminDashboard() {
                     {filteredMothers.map((m: any) => {
                       const facilityDisplay = getFacilityDisplay(m);
                       const currentFacilityId = m.facility?._id || m.facility || '';
+                      const facilityOptions = getFacilityOptionsFor(m);
                       return (
                         <tr key={m._id} className="hover:bg-gray-50/50">
                           <td className="px-4 md:px-6 py-4 font-medium text-gray-800">
@@ -721,14 +736,23 @@ export default function AdminDashboard() {
                               <option value="" disabled>
                                 {facilityDisplay.isAssigned ? 'Change facility...' : 'Assign facility...'}
                               </option>
-                              {facilities
-                                .filter((f: any) => f.isActive)
-                                .map((f: any) => (
-                                  <option key={f._id} value={f._id}>
-                                    {f.name}
-                                  </option>
-                                ))}
+                              {facilityOptions.map((f: any) => (
+                                <option key={f._id} value={f._id}>
+                                  {f.name}
+                                  {f.address?.city ? ` — ${f.address.city}` : ''}
+                                </option>
+                              ))}
+                              {facilityOptions.length === 0 && (
+                                <option value="" disabled>
+                                  No facilities in this state
+                                </option>
+                              )}
                             </select>
+                            {facilityOptions.length === 0 && m.state && (
+                              <p className="text-[10px] text-amber-600 mt-1">
+                                No facilities in {m.state}
+                              </p>
+                            )}
                           </td>
                           <td className="px-4 md:px-6 py-4 text-right">
                             <button
@@ -946,39 +970,40 @@ export default function AdminDashboard() {
                   ))}
                 </select>
               </div>
+
+              {/* Role locked to DOCTOR */}
               <div>
                 <label className="block text-xs font-medium text-gray-600 mb-1">
                   Professional Role
                 </label>
                 <select
-                  value={editWorkerForm.professionalRole}
+                  value="DOCTOR"
+                  disabled
+                  className="w-full px-4 py-2 border rounded-lg bg-gray-50 text-gray-600 cursor-not-allowed"
+                >
+                  <option value="DOCTOR">Doctor</option>
+                </select>
+                <p className="text-xs text-gray-400 mt-1">
+                  Only doctors can be onboarded by Facility Admins.
+                </p>
+              </div>
+
+              {/* Specialty dropdown — doctor-only list */}
+              <div>
+                <label className="block text-xs font-medium text-gray-600 mb-1">Specialty</label>
+                <select
+                  value={editWorkerForm.specialty}
                   onChange={(e) =>
-                    setEditWorkerForm({ ...editWorkerForm, professionalRole: e.target.value })
+                    setEditWorkerForm({ ...editWorkerForm, specialty: e.target.value })
                   }
                   className="w-full px-4 py-2 border rounded-lg bg-white"
                 >
-                  <option value="DOCTOR">Doctor</option>
-                  <option value="NURSE">Nurse</option>
-                  <option value="MIDWIFE">Midwife</option>
-                  <option value="OTHER">Other</option>
+                  {SPECIALTY_OPTIONS.map((s) => (
+                    <option key={s} value={s}>{s}</option>
+                  ))}
                 </select>
               </div>
-              {editWorkerForm.professionalRole === 'DOCTOR' && (
-                <div>
-                  <label className="block text-xs font-medium text-gray-600 mb-1">Specialty</label>
-                  <select
-                    value={editWorkerForm.specialty}
-                    onChange={(e) =>
-                      setEditWorkerForm({ ...editWorkerForm, specialty: e.target.value })
-                    }
-                    className="w-full px-4 py-2 border rounded-lg bg-white"
-                  >
-                    {SPECIALTY_OPTIONS.map((s) => (
-                      <option key={s} value={s}>{s}</option>
-                    ))}
-                  </select>
-                </div>
-              )}
+
               <div>
                 <label className="block text-xs font-medium text-gray-600 mb-1">
                   Availability Status

@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect } from 'react';
 import { Clock, Save, Loader2, AlertCircle } from 'lucide-react';
 import { toast } from 'sonner';
 import axiosClient from '../api/axiosClient';
@@ -6,17 +6,30 @@ import axiosClient from '../api/axiosClient';
 const daysOfWeek = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
 
 const DEFAULT_SCHEDULE = {
-  monday: { start: '09:00', end: '17:00', isAvailable: true },
-  tuesday: { start: '09:00', end: '17:00', isAvailable: true },
-  wednesday: { start: '09:00', end: '17:00', isAvailable: true },
-  thursday: { start: '09:00', end: '17:00', isAvailable: true },
-  friday: { start: '09:00', end: '17:00', isAvailable: true },
-  saturday: { start: '09:00', end: '13:00', isAvailable: false },
-  sunday: { start: '09:00', end: '13:00', isAvailable: false },
+  monday: { start: "09:00", end: "17:00", isAvailable: true },
+  tuesday: { start: "09:00", end: "17:00", isAvailable: true },
+  wednesday: { start: "09:00", end: "17:00", isAvailable: true },
+  thursday: { start: "09:00", end: "17:00", isAvailable: true },
+  friday: { start: "09:00", end: "17:00", isAvailable: true },
+  saturday: { start: "09:00", end: "13:00", isAvailable: false },
+  sunday: { start: "09:00", end: "13:00", isAvailable: false },
 };
 
-// "HH:MM" → minutes since midnight
-const toMinutes = (hhmm: string): number => {
+// Normalize any incoming workingHours object to ensure every day has valid fields
+const normalizeSchedule = (incoming: any) => {
+  const result: any = {};
+  for (const day of daysOfWeek) {
+    const d = incoming?.[day] || {};
+    result[day] = {
+      start: typeof d.start === 'string' && /^\d{2}:\d{2}$/.test(d.start) ? d.start : DEFAULT_SCHEDULE[day as keyof typeof DEFAULT_SCHEDULE].start,
+      end: typeof d.end === 'string' && /^\d{2}:\d{2}$/.test(d.end) ? d.end : DEFAULT_SCHEDULE[day as keyof typeof DEFAULT_SCHEDULE].end,
+      isAvailable: !!d.isAvailable,
+    };
+  }
+  return result;
+};
+
+const toMinutes = (hhmm: string) => {
   const [h, m] = hhmm.split(':').map(Number);
   return h * 60 + m;
 };
@@ -31,7 +44,9 @@ export default function AvailabilityPage() {
       try {
         const res = await axiosClient.get('/healthcare-workers/me');
         if (res.data?.worker?.workingHours) {
-          setWorkingHours({ ...DEFAULT_SCHEDULE, ...res.data.worker.workingHours });
+          setWorkingHours(normalizeSchedule(res.data.worker.workingHours));
+        } else {
+          setWorkingHours(normalizeSchedule({}));
         }
       } catch (error) {
         console.error('Failed to fetch profile', error);
@@ -49,38 +64,51 @@ export default function AvailabilityPage() {
     }));
   };
 
-  // Per-day validation error map — only set for active days with bad times
-  const dayErrors = useMemo(() => {
-    const errors: Record<string, string> = {};
+  const dayErrors = (): Record<string, string> => {
+    const errs: Record<string, string> = {};
     for (const day of daysOfWeek) {
       const d = workingHours[day];
       if (!d?.isAvailable) continue;
       if (!d.start || !d.end) {
-        errors[day] = 'Start and end times are required';
+        errs[day] = 'Start and end times are required';
         continue;
       }
-      const start = toMinutes(d.start);
-      const end = toMinutes(d.end);
-      if (start >= end) {
-        errors[day] = 'End time must be after start time';
+      if (toMinutes(d.start) >= toMinutes(d.end)) {
+        errs[day] = 'End time must be after start time';
       }
     }
-    return errors;
-  }, [workingHours]);
+    return errs;
+  };
 
-  const hasErrors = Object.keys(dayErrors).length > 0;
+  const errors = dayErrors();
+  const hasErrors = Object.keys(errors).length > 0;
 
   const handleSave = async () => {
     if (hasErrors) {
       toast.error('Fix the highlighted days before saving.');
       return;
     }
+
     setIsSaving(true);
     try {
-      await axiosClient.patch('/healthcare-workers/me/working-hours', { workingHours });
-      toast.success('Availability updated successfully!');
+      // Send a clean, normalized workingHours object with all 7 days
+      const cleanSchedule: any = {};
+      for (const day of daysOfWeek) {
+        const d = workingHours[day];
+        cleanSchedule[day] = {
+          start: d.start,
+          end: d.end,
+          isAvailable: !!d.isAvailable,
+        };
+      }
+
+      await axiosClient.patch('/healthcare-workers/me/working-hours', {
+        workingHours: cleanSchedule,
+      });
+      toast.success('Availability updated! Patients will see your new schedule immediately.');
     } catch (error: any) {
-      toast.error(error.response?.data?.message || 'Failed to update availability');
+      console.error('Save error:', error?.response?.data || error?.message);
+      toast.error(error?.response?.data?.message || 'Failed to update availability');
     } finally {
       setIsSaving(false);
     }
@@ -96,7 +124,7 @@ export default function AvailabilityPage() {
 
   return (
     <div className="max-w-4xl mx-auto space-y-6">
-      <div className="flex justify-between items-center">
+      <div className="flex justify-between items-center flex-wrap gap-3">
         <div>
           <h1 className="text-2xl font-bold text-gray-800">My Availability</h1>
           <p className="text-sm text-gray-500 mt-1">
@@ -107,7 +135,6 @@ export default function AvailabilityPage() {
           onClick={handleSave}
           disabled={isSaving || hasErrors}
           className="bg-mamacare-dark text-white px-6 py-2.5 rounded-lg font-medium flex items-center gap-2 hover:bg-mamacare-dark/90 disabled:opacity-50 disabled:cursor-not-allowed"
-          title={hasErrors ? 'Fix invalid hours before saving' : undefined}
         >
           {isSaving ? <Loader2 className="animate-spin" size={18} /> : <Save size={18} />} Save Changes
         </button>
@@ -122,13 +149,9 @@ export default function AvailabilityPage() {
 
       <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-6 space-y-4">
         {daysOfWeek.map((day) => {
-          const dayData = workingHours[day] || {
-            start: '09:00',
-            end: '17:00',
-            isAvailable: false,
-          };
+          const dayData = workingHours[day] || { start: '09:00', end: '17:00', isAvailable: false };
           const isActive = dayData.isAvailable;
-          const err = dayErrors[day];
+          const err = errors[day];
 
           return (
             <div
@@ -155,9 +178,7 @@ export default function AvailabilityPage() {
                 >
                   {day}
                 </span>
-                {err && (
-                  <span className="text-xs text-red-600 font-medium">{err}</span>
-                )}
+                {err && <span className="text-xs text-red-600 font-medium">{err}</span>}
               </div>
 
               {isActive && (

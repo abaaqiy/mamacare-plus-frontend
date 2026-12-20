@@ -1,22 +1,19 @@
 import { useState, useEffect } from 'react';
 import { useLocation, Link } from 'react-router-dom';
-import { Users, Calendar, Plus, Loader2, CheckCircle2, X, UserMinus, ShieldCheck, Clock } from 'lucide-react';
+import { Users, Calendar, Plus, Loader2, CheckCircle2, X, UserMinus, ShieldCheck, Clock, Pencil } from 'lucide-react';
 import { toast } from 'sonner';
 import axiosClient from '../api/axiosClient';
 
 type Tab = 'overview' | 'staff' | 'appointments';
 
+// Doctor-only specialties
 const SPECIALTY_OPTIONS = [
   'General Medicine',
-  'Nursing',
   'Obstetrics & Gynecology',
   'Pediatrics',
   'Internal Medicine',
   'Family Medicine',
   'General Surgery',
-  'Midwifery',
-  'Neonatology',
-  'Maternal-Fetal Medicine',
   'Other',
 ];
 
@@ -80,14 +77,24 @@ export default function FacilityDashboard() {
   const [isLoading, setIsLoading] = useState(true);
 
   const [isWorkerModalOpen, setIsWorkerModalOpen] = useState(false);
+  const [isEditWorkerModalOpen, setIsEditWorkerModalOpen] = useState(false);
+  const [editingWorkerId, setEditingWorkerId] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+
   const [workerForm, setWorkerForm] = useState({
     fullName: '',
     email: '',
     phone: '',
     password: '',
-    professionalRole: 'DOCTOR',
     specialty: 'General Medicine',
+  });
+
+  const [editWorkerForm, setEditWorkerForm] = useState({
+    fullName: '',
+    phone: '',
+    specialty: 'General Medicine',
+    isVerified: true,
+    availabilityStatus: 'AVAILABLE',
   });
 
   useEffect(() => {
@@ -121,26 +128,55 @@ export default function FacilityDashboard() {
     e.preventDefault();
     setIsSubmitting(true);
     try {
-      const payload: any = {
+      // Always DOCTOR now
+      await axiosClient.post('/facilities/workers', {
         fullName: workerForm.fullName,
         email: workerForm.email,
         phone: workerForm.phone,
         password: workerForm.password,
-        professionalRole: workerForm.professionalRole,
-      };
-      if (workerForm.professionalRole === 'DOCTOR' && workerForm.specialty) {
-        payload.specialty = workerForm.specialty;
-      }
-      await axiosClient.post('/facilities/workers', payload);
-      toast.success('Worker onboarded! Pending validation.');
-      setIsWorkerModalOpen(false);
-      setWorkerForm({
-        fullName: '', email: '', phone: '', password: '',
-        professionalRole: 'DOCTOR', specialty: 'General Medicine',
+        professionalRole: 'DOCTOR',
+        specialty: workerForm.specialty,
       });
+      toast.success('Doctor onboarded! Pending validation.');
+      setIsWorkerModalOpen(false);
+      setWorkerForm({ fullName: '', email: '', phone: '', password: '', specialty: 'General Medicine' });
       fetchFacilityData();
     } catch (error: any) {
       toast.error(error.response?.data?.message || 'Failed to onboard worker');
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const openEditWorkerModal = (worker: any) => {
+    setEditingWorkerId(worker._id);
+    setEditWorkerForm({
+      fullName: worker.user?.fullName || '',
+      phone: worker.user?.phone || '',
+      specialty: worker.specialty || 'General Medicine',
+      isVerified: worker.isVerified ?? true,
+      availabilityStatus: worker.availabilityStatus || 'AVAILABLE',
+    });
+    setIsEditWorkerModalOpen(true);
+  };
+
+  const handleUpdateWorker = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingWorkerId) return;
+    setIsSubmitting(true);
+    try {
+      await axiosClient.patch(`/facilities/workers/${editingWorkerId}`, {
+        fullName: editWorkerForm.fullName,
+        phone: editWorkerForm.phone,
+        specialty: editWorkerForm.specialty,
+        isVerified: editWorkerForm.isVerified,
+        availabilityStatus: editWorkerForm.availabilityStatus,
+      });
+      toast.success('Worker updated successfully');
+      setIsEditWorkerModalOpen(false);
+      fetchFacilityData();
+    } catch (error: any) {
+      toast.error(error.response?.data?.message || 'Failed to update worker');
     } finally {
       setIsSubmitting(false);
     }
@@ -212,9 +248,8 @@ export default function FacilityDashboard() {
 
   const formatDoctorOption = (w: any) => {
     const name = w.user?.fullName || 'Unknown';
-    const role = w.professionalRole;
     const spec = w.specialty ? ` — ${w.specialty}` : '';
-    return `${role === 'DOCTOR' ? 'Dr. ' : ''}${name}${spec}`;
+    return `Dr. ${name}${spec}`;
   };
 
   const filteredWorkers = workers.filter(
@@ -327,7 +362,7 @@ export default function FacilityDashboard() {
               onClick={() => setIsWorkerModalOpen(true)}
               className="bg-mamacare-dark text-white px-4 py-2.5 rounded-lg font-medium flex items-center gap-2"
             >
-              <Plus size={18} /> Onboard New Worker
+              <Plus size={18} /> Onboard New Doctor
             </button>
           </div>
           <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
@@ -336,7 +371,6 @@ export default function FacilityDashboard() {
                 <thead className="bg-gray-50 text-gray-500 border-b border-gray-100">
                   <tr>
                     <th className="px-6 py-4 font-medium">Name</th>
-                    <th className="px-6 py-4 font-medium">Role</th>
                     <th className="px-6 py-4 font-medium">Specialty</th>
                     <th className="px-6 py-4 font-medium">Status</th>
                     <th className="px-6 py-4 font-medium">Availability</th>
@@ -350,7 +384,6 @@ export default function FacilityDashboard() {
                         <p className="font-semibold text-gray-800">{w.user?.fullName}</p>
                         <p className="text-xs text-gray-500">{w.user?.email}</p>
                       </td>
-                      <td className="px-6 py-4 text-gray-600">{w.professionalRole}</td>
                       <td className="px-6 py-4 text-gray-600">{w.specialty || '—'}</td>
                       <td className="px-6 py-4">
                         {w.user?.isValidated ? (
@@ -375,6 +408,13 @@ export default function FacilityDashboard() {
                         </div>
                       </td>
                       <td className="px-6 py-4 text-right flex justify-end gap-2">
+                        <button
+                          onClick={() => openEditWorkerModal(w)}
+                          className="text-gray-400 hover:text-blue-500 p-1 bg-gray-50 hover:bg-blue-50 rounded"
+                          title="Edit worker"
+                        >
+                          <Pencil size={18} />
+                        </button>
                         {!w.user?.isValidated && (
                           <button
                             onClick={() => handleValidateWorker(w._id)}
@@ -397,7 +437,7 @@ export default function FacilityDashboard() {
               </table>
               {filteredWorkers.length === 0 && (
                 <div className="p-12 text-center text-gray-400 text-sm">
-                  {searchQuery ? 'No workers match your search.' : 'No workers onboarded yet.'}
+                  {searchQuery ? 'No workers match your search.' : 'No doctors onboarded yet.'}
                 </div>
               )}
             </div>
@@ -473,6 +513,7 @@ export default function FacilityDashboard() {
         </div>
       )}
 
+      {/* ONBOARD DOCTOR MODAL — role locked to DOCTOR */}
       {isWorkerModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
           <div
@@ -481,7 +522,7 @@ export default function FacilityDashboard() {
           ></div>
           <div className="relative bg-white rounded-2xl shadow-xl w-full max-w-md p-6 max-h-[90vh] overflow-y-auto">
             <div className="flex justify-between items-center mb-4">
-              <h2 className="text-lg font-bold">Onboard New Worker</h2>
+              <h2 className="text-lg font-bold">Onboard New Doctor</h2>
               <button
                 onClick={() => setIsWorkerModalOpen(false)}
                 className="text-gray-400 hover:text-red-500"
@@ -523,48 +564,113 @@ export default function FacilityDashboard() {
                 required
               />
               <div>
-                <label className="block text-xs font-medium text-gray-600 mb-1">Professional Role</label>
+                <label className="block text-xs font-medium text-gray-600 mb-1">Specialty</label>
                 <select
-                  value={workerForm.professionalRole}
-                  onChange={(e) => {
-                    const newRole = e.target.value;
-                    setWorkerForm({
-                      ...workerForm,
-                      professionalRole: newRole,
-                      specialty: newRole === 'DOCTOR' ? workerForm.specialty : '',
-                    });
-                  }}
+                  value={workerForm.specialty}
+                  onChange={(e) => setWorkerForm({ ...workerForm, specialty: e.target.value })}
                   className="w-full px-4 py-2 border rounded-lg bg-white"
                 >
-                  <option value="DOCTOR">Doctor</option>
-                  <option value="NURSE">Nurse</option>
-                  <option value="MIDWIFE">Midwife</option>
-                  <option value="OTHER">Other</option>
+                  {SPECIALTY_OPTIONS.map((s) => (
+                    <option key={s} value={s}>{s}</option>
+                  ))}
                 </select>
+                <p className="text-xs text-gray-400 mt-1">
+                  Helps patients understand what this doctor focuses on.
+                </p>
               </div>
-              {workerForm.professionalRole === 'DOCTOR' && (
-                <div>
-                  <label className="block text-xs font-medium text-gray-600 mb-1">Specialty</label>
-                  <select
-                    value={workerForm.specialty}
-                    onChange={(e) => setWorkerForm({ ...workerForm, specialty: e.target.value })}
-                    className="w-full px-4 py-2 border rounded-lg bg-white"
-                  >
-                    {SPECIALTY_OPTIONS.map((s) => (
-                      <option key={s} value={s}>{s}</option>
-                    ))}
-                  </select>
-                  <p className="text-xs text-gray-400 mt-1">
-                    Helps patients understand what this doctor focuses on.
-                  </p>
-                </div>
-              )}
               <button
                 type="submit"
                 disabled={isSubmitting}
                 className="w-full bg-mamacare-dark text-white py-3 rounded-lg font-semibold mt-2 disabled:opacity-50"
               >
-                {isSubmitting ? 'Onboarding...' : 'Create Worker Account'}
+                {isSubmitting ? 'Onboarding...' : 'Create Doctor Account'}
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* EDIT WORKER MODAL */}
+      {isEditWorkerModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div
+            className="absolute inset-0 bg-black/40 backdrop-blur-sm"
+            onClick={() => setIsEditWorkerModalOpen(false)}
+          ></div>
+          <div className="relative bg-white rounded-2xl shadow-xl w-full max-w-md p-6 max-h-[90vh] overflow-y-auto">
+            <div className="flex justify-between items-center mb-4">
+              <h2 className="text-lg font-bold">Edit Doctor</h2>
+              <button
+                onClick={() => setIsEditWorkerModalOpen(false)}
+                className="text-gray-400 hover:text-red-500"
+              >
+                <X size={20} />
+              </button>
+            </div>
+            <form onSubmit={handleUpdateWorker} className="space-y-4">
+              <div>
+                <label className="block text-xs font-medium text-gray-600 mb-1">Full Name</label>
+                <input
+                  type="text"
+                  value={editWorkerForm.fullName}
+                  onChange={(e) => setEditWorkerForm({ ...editWorkerForm, fullName: e.target.value })}
+                  className="w-full px-4 py-2 border rounded-lg"
+                  required
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-gray-600 mb-1">Phone</label>
+                <input
+                  type="text"
+                  value={editWorkerForm.phone}
+                  onChange={(e) => setEditWorkerForm({ ...editWorkerForm, phone: e.target.value })}
+                  className="w-full px-4 py-2 border rounded-lg"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-gray-600 mb-1">Specialty</label>
+                <select
+                  value={editWorkerForm.specialty}
+                  onChange={(e) => setEditWorkerForm({ ...editWorkerForm, specialty: e.target.value })}
+                  className="w-full px-4 py-2 border rounded-lg bg-white"
+                >
+                  {SPECIALTY_OPTIONS.map((s) => (
+                    <option key={s} value={s}>{s}</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-gray-600 mb-1">
+                  Availability Status
+                </label>
+                <select
+                  value={editWorkerForm.availabilityStatus}
+                  onChange={(e) =>
+                    setEditWorkerForm({ ...editWorkerForm, availabilityStatus: e.target.value })
+                  }
+                  className="w-full px-4 py-2 border rounded-lg bg-white"
+                >
+                  <option value="AVAILABLE">Available</option>
+                  <option value="UNAVAILABLE">Unavailable</option>
+                </select>
+              </div>
+              <label className="flex items-center gap-2 text-sm text-gray-700">
+                <input
+                  type="checkbox"
+                  checked={editWorkerForm.isVerified}
+                  onChange={(e) =>
+                    setEditWorkerForm({ ...editWorkerForm, isVerified: e.target.checked })
+                  }
+                  className="w-4 h-4"
+                />
+                Verified
+              </label>
+              <button
+                type="submit"
+                disabled={isSubmitting}
+                className="w-full bg-mamacare-dark text-white py-3 rounded-lg font-semibold mt-2 disabled:opacity-50"
+              >
+                {isSubmitting ? 'Saving...' : 'Save Changes'}
               </button>
             </form>
           </div>

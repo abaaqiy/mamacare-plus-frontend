@@ -26,10 +26,13 @@ export default function SignUpPage() {
     confirmPassword: '',
     state: '',
     city: '',
+    facilityId: '',
   });
 
-  const [citySuggestions, setCitySuggestions] = useState<string[]>([]);
+  const [cities, setCities] = useState<string[]>([]);
   const [isFetchingCities, setIsFetchingCities] = useState(false);
+  const [facilities, setFacilities] = useState<any[]>([]);
+  const [isFetchingFacilities, setIsFetchingFacilities] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [error, setError] = useState('');
@@ -48,7 +51,7 @@ export default function SignUpPage() {
             Please contact your clinic admin to get your login credentials.
           </p>
           <Link
-            to="/"
+            to="/login"
             className="w-full block bg-[#00765d] text-white py-2.5 rounded-lg font-semibold hover:bg-[#00654f] transition-colors"
           >
             Return to Login
@@ -58,28 +61,53 @@ export default function SignUpPage() {
     );
   }
 
+  // Fetch cities when state changes
   useEffect(() => {
     if (!formData.state) {
-      setCitySuggestions([]);
+      setCities([]);
       return;
     }
     const fetchCities = async () => {
       setIsFetchingCities(true);
       try {
-        const res = await axiosClient.get(`/facilities?state=${encodeURIComponent(formData.state)}`);
-        const facilities = res.data.facilities || [];
-        const cities = Array.from(
-          new Set(facilities.map((f: any) => f.address?.city).filter(Boolean))
-        ).sort();
-        setCitySuggestions(cities as string[]);
+        const res = await axiosClient.get(`/facilities/cities?state=${encodeURIComponent(formData.state)}`);
+        setCities(res.data.cities || []);
       } catch {
-        setCitySuggestions([]);
+        setCities([]);
       } finally {
         setIsFetchingCities(false);
       }
     };
     fetchCities();
   }, [formData.state]);
+
+  // Fetch facilities when state + city change
+  useEffect(() => {
+    if (!formData.state) {
+      setFacilities([]);
+      return;
+    }
+    const fetchFacilities = async () => {
+      setIsFetchingFacilities(true);
+      try {
+        const params = new URLSearchParams();
+        params.set('state', formData.state);
+        if (formData.city.trim()) params.set('city', formData.city.trim());
+        const res = await axiosClient.get(`/facilities?${params.toString()}`);
+        const list = res.data.facilities || [];
+        setFacilities(list);
+        // Clear stale facility selection
+        if (formData.facilityId && !list.some((f: any) => f._id === formData.facilityId)) {
+          setFormData((prev) => ({ ...prev, facilityId: '' }));
+        }
+      } catch {
+        setFacilities([]);
+      } finally {
+        setIsFetchingFacilities(false);
+      }
+    };
+    fetchFacilities();
+  }, [formData.state, formData.city]);
 
   const handleSignUp = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -90,7 +118,11 @@ export default function SignUpPage() {
       return;
     }
     if (!formData.state || !formData.city) {
-      setError('Please select your state and enter your city.');
+      setError('Please select your state and city.');
+      return;
+    }
+    if (!formData.facilityId) {
+      setError('Please choose a healthcare facility.');
       return;
     }
 
@@ -112,6 +144,7 @@ export default function SignUpPage() {
         role: 'MOTHER',
         state: formData.state,
         city: formData.city,
+        facilityId: formData.facilityId,
       };
 
       const res = await axiosClient.post('/auth/register', payload);
@@ -137,9 +170,8 @@ export default function SignUpPage() {
     <div className="min-h-screen bg-[#F4F7F6] flex items-center justify-center p-4 sm:p-6 lg:p-8">
       <div className="bg-white rounded-2xl shadow-[0_20px_60px_-15px_rgba(0,0,0,0.15)] w-full max-w-[1000px] grid grid-cols-1 md:grid-cols-[40%_60%] overflow-hidden">
 
-        {/* LEFT — teal branding panel */}
+        {/* LEFT — teal panel */}
         <div className="hidden md:flex bg-[#006D5B] items-center justify-center p-10 relative overflow-hidden">
-          {/* subtle decorative circles */}
           <div className="absolute -top-20 -left-20 w-64 h-64 rounded-full bg-white/5" />
           <div className="absolute -bottom-24 -right-24 w-80 h-80 rounded-full bg-white/5" />
           <div className="relative bg-white rounded-full w-48 h-48 flex items-center justify-center shadow-2xl">
@@ -150,12 +182,8 @@ export default function SignUpPage() {
         {/* RIGHT — form */}
         <div className="flex flex-col justify-center p-8 sm:p-10 lg:p-12">
           <div className="max-w-md w-full mx-auto">
-            <h1 className="text-2xl sm:text-3xl font-bold text-gray-900 mb-1.5">
-              Hello Sign up!
-            </h1>
-            <p className="text-sm text-gray-500 mb-6">
-              Enter your details to create your account
-            </p>
+            <h1 className="text-2xl sm:text-3xl font-bold text-gray-900 mb-1.5">Hello Sign up!</h1>
+            <p className="text-sm text-gray-500 mb-6">Enter your details to create your account</p>
 
             {error && (
               <div className="mb-4 p-3 bg-red-50 border border-red-100 text-red-700 text-sm rounded-lg">
@@ -165,9 +193,7 @@ export default function SignUpPage() {
 
             <form onSubmit={handleSignUp} className="space-y-4">
               <div>
-                <label className="block text-sm font-semibold text-gray-700 mb-1.5">
-                  Full name
-                </label>
+                <label className="block text-sm font-semibold text-gray-700 mb-1.5">Full name</label>
                 <input
                   type="text"
                   placeholder="Jane Doe"
@@ -179,9 +205,7 @@ export default function SignUpPage() {
               </div>
 
               <div>
-                <label className="block text-sm font-semibold text-gray-700 mb-1.5">
-                  Email
-                </label>
+                <label className="block text-sm font-semibold text-gray-700 mb-1.5">Email</label>
                 <input
                   type="email"
                   placeholder="name@example.com"
@@ -193,9 +217,7 @@ export default function SignUpPage() {
               </div>
 
               <div>
-                <label className="block text-sm font-semibold text-gray-700 mb-1.5">
-                  Password
-                </label>
+                <label className="block text-sm font-semibold text-gray-700 mb-1.5">Password</label>
                 <div className="relative">
                   <input
                     type={showPassword ? 'text' : 'password'}
@@ -217,9 +239,7 @@ export default function SignUpPage() {
               </div>
 
               <div>
-                <label className="block text-sm font-semibold text-gray-700 mb-1.5">
-                  Confirm password
-                </label>
+                <label className="block text-sm font-semibold text-gray-700 mb-1.5">Confirm password</label>
                 <div className="relative">
                   <input
                     type={showConfirmPassword ? 'text' : 'password'}
@@ -240,12 +260,10 @@ export default function SignUpPage() {
                 </div>
               </div>
 
-              {/* State + City */}
+              {/* State → City (dropdown) */}
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-sm font-semibold text-gray-700 mb-1.5">
-                    State
-                  </label>
+                  <label className="block text-sm font-semibold text-gray-700 mb-1.5">State</label>
                   <select
                     value={formData.state}
                     onChange={(e) => setFormData({ ...formData, state: e.target.value, city: '' })}
@@ -259,24 +277,68 @@ export default function SignUpPage() {
                   </select>
                 </div>
                 <div>
-                  <label className="block text-sm font-semibold text-gray-700 mb-1.5">
-                    City
-                  </label>
-                  <input
-                    type="text"
-                    placeholder={isFetchingCities ? 'Loading...' : 'e.g. Ikeja'}
+                  <label className="block text-sm font-semibold text-gray-700 mb-1.5">City</label>
+                  <select
                     value={formData.city}
                     onChange={(e) => setFormData({ ...formData, city: e.target.value })}
-                    list="city-suggestions"
-                    className="w-full px-4 py-3 bg-white border border-gray-200 rounded-lg text-sm text-gray-800 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-[#00765d]/25 focus:border-[#00765d] transition-all"
+                    className="w-full px-4 py-3 bg-white border border-gray-200 rounded-lg text-sm text-gray-800 focus:outline-none focus:ring-2 focus:ring-[#00765d]/25 focus:border-[#00765d] transition-all"
+                    disabled={!formData.state || isFetchingCities}
                     required
-                  />
-                  <datalist id="city-suggestions">
-                    {citySuggestions.map((c) => (
-                      <option key={c} value={c} />
+                  >
+                    <option value="">
+                      {!formData.state
+                        ? 'Select a state first...'
+                        : isFetchingCities
+                        ? 'Loading cities...'
+                        : cities.length === 0
+                        ? 'No cities available'
+                        : 'Select city...'}
+                    </option>
+                    {cities.map((c) => (
+                      <option key={c} value={c}>{c}</option>
                     ))}
-                  </datalist>
+                  </select>
                 </div>
+              </div>
+
+              {/* Facility — auto-assigned on signup */}
+              <div>
+                <label className="block text-sm font-semibold text-gray-700 mb-1.5">Healthcare facility</label>
+                <select
+                  value={formData.facilityId}
+                  onChange={(e) => setFormData({ ...formData, facilityId: e.target.value })}
+                  className="w-full px-4 py-3 bg-white border border-gray-200 rounded-lg text-sm text-gray-800 focus:outline-none focus:ring-2 focus:ring-[#00765d]/25 focus:border-[#00765d] transition-all"
+                  disabled={!formData.state || !formData.city || isFetchingFacilities}
+                  required
+                >
+                  <option value="">
+                    {!formData.state
+                      ? 'Select a state first...'
+                      : !formData.city
+                      ? 'Select a city first...'
+                      : isFetchingFacilities
+                      ? 'Loading facilities...'
+                      : facilities.length === 0
+                      ? 'No facilities in this location'
+                      : 'Choose a facility...'}
+                  </option>
+                  {facilities.map((f: any) => (
+                    <option key={f._id} value={f._id}>
+                      {f.name}
+                      {f.address?.city ? ` — ${f.address.city}` : ''}
+                    </option>
+                  ))}
+                </select>
+                {formData.state && formData.city && !isFetchingFacilities && facilities.length === 0 && (
+                  <p className="text-xs text-amber-600 mt-1">
+                    No facilities match your location yet. Try another city, or ask the Admin to create one.
+                  </p>
+                )}
+                {facilities.length > 0 && (
+                  <p className="text-xs text-gray-400 mt-1">
+                    You'll be registered under this facility. The Admin can change it later.
+                  </p>
+                )}
               </div>
 
               <button
@@ -290,9 +352,7 @@ export default function SignUpPage() {
 
             <p className="mt-6 text-center text-sm text-gray-600">
               Already have an account?{' '}
-              <Link to="/" className="font-semibold text-[#2F6690] hover:underline">
-                Login
-              </Link>
+              <Link to="/login" className="font-semibold text-[#2F6690] hover:underline">Login</Link>
             </p>
           </div>
         </div>
