@@ -3,5 +3,6 @@
 @tailwind utilities;
 
 body {
-  @apply bg-mamacare-bg text-mamacare-gray;
+  background-color: var(--mamacare-bg, #fff);
+  color: var(--mamacare-gray, #374151);
 }

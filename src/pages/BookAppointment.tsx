@@ -8,13 +8,8 @@ import { toast } from 'sonner';
 import axiosClient from '../api/axiosClient';
 
 const APPOINTMENT_TYPES = [
-  'Antenatal',
-  'Postnatal',
-  'General Consultation',
-  'Follow-up',
-  'Emergency',
+  'Antenatal', 'Postnatal', 'General Consultation', 'Follow-up', 'Emergency',
 ];
-
 const DAYS_SHORT = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 
 const toISO = (d: Date) => {
@@ -35,48 +30,33 @@ const buildMonthGrid = (year: number, month: number) => {
 
 export default function BookAppointment() {
   const navigate = useNavigate();
-
-  const [patient, setPatient] = useState<any>({
-    fullName: '',
-    email: '',
-    phone: '',
-  });
-
+  const [patient, setPatient] = useState<any>({ fullName: '', email: '', phone: '' });
   const [facilities, setFacilities] = useState<any[]>([]);
   const [selectedFacility, setSelectedFacility] = useState<any>(null);
   const [doctors, setDoctors] = useState<any[]>([]);
   const [selectedDoctor, setSelectedDoctor] = useState<any>(null);
   const [isLoadingFacilities, setIsLoadingFacilities] = useState(true);
   const [isLoadingDoctors, setIsLoadingDoctors] = useState(false);
-
   const [appointmentType, setAppointmentType] = useState('');
   const [notes, setNotes] = useState('');
   const [selectedDate, setSelectedDate] = useState<Date | null>(null);
   const [selectedTime, setSelectedTime] = useState('');
   const [isBooking, setIsBooking] = useState(false);
-
   const today = new Date();
   const [calMonth, setCalMonth] = useState(today.getMonth());
   const [calYear, setCalYear] = useState(today.getFullYear());
 
   const grid = useMemo(() => buildMonthGrid(calYear, calMonth), [calYear, calMonth]);
-  const monthName = new Date(calYear, calMonth, 1)
-    .toLocaleString('default', { month: 'long' })
-    .toUpperCase();
+  const monthName = new Date(calYear, calMonth, 1).toLocaleString('default', { month: 'long' }).toUpperCase();
   const todayISO = toISO(today);
   const tomorrowISO = toISO(new Date(Date.now() + 86_400_000));
 
-  // ---- Load profile + facilities ----
   useEffect(() => {
     const fetchProfile = async () => {
       try {
         const res = await axiosClient.get('/auth/me');
         const u = res.data.user;
-        setPatient({
-          fullName: u.fullName || '',
-          email: u.email || '',
-          phone: u.phone || '',
-        });
+        setPatient({ fullName: u.fullName || '', email: u.email || '', phone: u.phone || '' });
       } catch {}
     };
     const fetchFacilities = async () => {
@@ -88,7 +68,6 @@ export default function BookAppointment() {
         if (user?.state) params.set('state', user.state);
         if (user?.city) params.set('city', user.city);
         const qs = params.toString();
-
         const res = await axiosClient.get(`/facilities${qs ? `?${qs}` : ''}`);
         const list = res.data.facilities || [];
         setFacilities(list);
@@ -103,19 +82,12 @@ export default function BookAppointment() {
     fetchFacilities();
   }, []);
 
-  // ---- Load doctors for the chosen facility ----
   useEffect(() => {
-    if (!selectedFacility?._id) {
-      setDoctors([]);
-      setSelectedDoctor(null);
-      return;
-    }
+    if (!selectedFacility?._id) { setDoctors([]); setSelectedDoctor(null); return; }
     const fetchDoctors = async () => {
       setIsLoadingDoctors(true);
       try {
-        const res = await axiosClient.get(
-          `/healthcare-workers?facility=${selectedFacility._id}`
-        );
+        const res = await axiosClient.get(`/healthcare-workers?facility=${selectedFacility._id}`);
         const list = (res.data.workers || []).filter(
           (w: any) => w.isVerified && w.availabilityStatus !== 'UNAVAILABLE'
         );
@@ -129,22 +101,17 @@ export default function BookAppointment() {
     fetchDoctors();
   }, [selectedFacility?._id]);
 
-  // ---- Compute time slots from workingHours ----
   const availableSlots = useMemo(() => {
     if (!selectedDoctor?.workingHours || !selectedDate) return [];
-    const dayName = selectedDate
-      .toLocaleDateString('en-US', { weekday: 'long' })
-      .toLowerCase();
+    const dayName = selectedDate.toLocaleDateString('en-US', { weekday: 'long' }).toLowerCase();
     const schedule = selectedDoctor.workingHours[dayName];
     if (!schedule || !schedule.isAvailable) return [];
-
     const toMin = (hhmm: string) => {
       const [h, m] = hhmm.split(':').map(Number);
       return h * 60 + m;
     };
     const fromMin = (mins: number) =>
       `${String(Math.floor(mins / 60)).padStart(2, '0')}:${String(mins % 60).padStart(2, '0')}`;
-
     const start = toMin(schedule.start);
     const end = toMin(schedule.end);
     const slots: string[] = [];
@@ -152,7 +119,6 @@ export default function BookAppointment() {
     return slots;
   }, [selectedDoctor, selectedDate]);
 
-  // ---- Calendar handlers ----
   const handleDayClick = (day: number | null) => {
     if (!day) return;
     const candidate = new Date(calYear, calMonth, day);
@@ -166,23 +132,14 @@ export default function BookAppointment() {
 
   const handlePrevMonth = () => {
     if (calYear === today.getFullYear() && calMonth === today.getMonth()) return;
-    if (calMonth === 0) {
-      setCalMonth(11);
-      setCalYear((y) => y - 1);
-    } else {
-      setCalMonth((m) => m - 1);
-    }
+    if (calMonth === 0) { setCalMonth(11); setCalYear((y) => y - 1); }
+    else setCalMonth((m) => m - 1);
   };
   const handleNextMonth = () => {
-    if (calMonth === 11) {
-      setCalMonth(0);
-      setCalYear((y) => y + 1);
-    } else {
-      setCalMonth((m) => m + 1);
-    }
+    if (calMonth === 11) { setCalMonth(0); setCalYear((y) => y + 1); }
+    else setCalMonth((m) => m + 1);
   };
 
-  // ---- Submit ----
   const handleBook = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedFacility) return toast.error('Please select a facility.');
@@ -190,67 +147,40 @@ export default function BookAppointment() {
     if (!selectedDoctor) return toast.error('Please select a doctor.');
     if (!selectedDate) return toast.error('Please select a date.');
     if (!selectedTime) return toast.error('Please select a time slot.');
-
     setIsBooking(true);
     try {
       const [hours, mins] = selectedTime.split(':').map(Number);
       const scheduledAt = new Date(
-        selectedDate.getFullYear(),
-        selectedDate.getMonth(),
-        selectedDate.getDate(),
-        hours,
-        mins,
-        0
+        selectedDate.getFullYear(), selectedDate.getMonth(), selectedDate.getDate(), hours, mins, 0
       ).toISOString();
-
-      const reason = notes.trim()
-        ? `${appointmentType} — ${notes.trim()}`
-        : appointmentType;
-
+      const reason = notes.trim() ? `${appointmentType} — ${notes.trim()}` : appointmentType;
       const res = await axiosClient.post('/appointments', {
         facilityId: selectedFacility._id,
         healthcareWorkerId: selectedDoctor._id,
         scheduledAt,
         reason,
       });
-
       toast.success('Appointment booked!');
       navigate(`/patient/booking-confirmed/${res.data.appointment._id}`);
     } catch (err: any) {
       const status = err.response?.status;
       const backendMsg = err.response?.data?.message;
-
-      console.error('[BookAppointment] Failed:', {
-        status,
-        backendMsg,
-        raw: err.response?.data,
-      });
-
-      if (status === 401) {
-        toast.error('Your session expired. Please log in again.');
-        navigate('/login');
-        return;
-      }
-      if (status === 403) {
-        toast.error(backendMsg || 'You are not authorised to book appointments. Please log in as a patient.');
-        return;
-      }
-      if (status === 404) {
-        toast.error(backendMsg || 'Facility or doctor no longer available. Please refresh and try again.');
-        return;
-      }
-      if (status === 400 || status === 409) {
-        toast.error(backendMsg || 'Please check your booking details and try again.');
-        return;
-      }
+      if (status === 401) { toast.error('Your session expired. Please log in again.'); navigate('/login'); return; }
+      if (status === 403) { toast.error(backendMsg || 'You are not authorised to book appointments.'); return; }
+      if (status === 404) { toast.error(backendMsg || 'Facility or doctor no longer available.'); return; }
+      if (status === 400 || status === 409) { toast.error(backendMsg || 'Please check your booking details.'); return; }
       toast.error(backendMsg || 'Could not book appointment. Please try again.');
     } finally {
       setIsBooking(false);
     }
   };
 
+  const fieldClass =
+    'w-full px-4 py-2.5 bg-white border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#00765d]/25 focus:border-[#00765d]';
+  const labelClass = 'block text-sm font-semibold text-gray-700 mb-1.5';
+
   return (
-    <div className="max-w-[1200px] mx-auto space-y-6">
+    <div className="max-w-[1100px] mx-auto space-y-6">
       <button
         onClick={() => navigate(-1)}
         className="flex items-center gap-2 text-sm text-gray-600 hover:text-gray-900"
@@ -259,72 +189,72 @@ export default function BookAppointment() {
       </button>
 
       <div>
-        <h1 className="text-2xl md:text-3xl font-bold text-gray-900">Book Appointment</h1>
-        <p className="text-sm text-gray-500 mt-1">Schedule a new appointment</p>
+        <h1 className="text-xl md:text-2xl font-bold text-gray-900">Book appointment</h1>
+        <p className="text-sm text-gray-500 mt-1">Schedule a new appointment with your preferred facility.</p>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-[1fr_380px] gap-6">
+      <div className="grid grid-cols-1 lg:grid-cols-[1fr_360px] gap-6">
         <main>
-          <form onSubmit={handleBook} className="bg-white rounded-2xl p-6 shadow-sm space-y-6">
+          <form onSubmit={handleBook} className="bg-white rounded-2xl border border-gray-100 p-6 shadow-sm space-y-6">
             <div>
-              <h2 className="font-bold text-gray-800 mb-4">Appointment Details</h2>
+              <h2 className="font-bold text-gray-900 mb-4">Appointment details</h2>
 
-              {/* Patient Information */}
+              {/* Patient info */}
               <div className="mb-6">
                 <div className="flex items-center gap-2 mb-3">
                   <User size={16} className="text-[#00765d]" />
-                  <span className="text-sm font-semibold text-gray-800">Patient Information</span>
+                  <span className="text-sm font-semibold text-gray-800">Patient information</span>
                 </div>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <div>
-                    <label className="block text-xs font-medium text-gray-600 mb-1">Name</label>
+                    <label className={labelClass}>Name</label>
                     <input
                       type="text"
                       value={patient.fullName}
                       onChange={(e) => setPatient({ ...patient, fullName: e.target.value })}
-                      className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm"
+                      className={fieldClass}
                       required
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-medium text-gray-600 mb-1">Email</label>
+                    <label className={labelClass}>Email</label>
                     <input
                       type="email"
                       value={patient.email}
                       onChange={(e) => setPatient({ ...patient, email: e.target.value })}
-                      className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm"
+                      className={fieldClass}
                       required
                     />
                   </div>
                   <div className="md:col-span-2">
-                    <label className="block text-xs font-medium text-gray-600 mb-1">Phone number</label>
+                    <label className={labelClass}>Phone number</label>
                     <input
                       type="tel"
                       value={patient.phone}
                       onChange={(e) => setPatient({ ...patient, phone: e.target.value })}
-                      className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm"
+                      className={fieldClass}
                       required
                     />
                   </div>
                 </div>
               </div>
 
-              {/* Appointment Details */}
+              {/* Appointment details */}
               <div>
                 <div className="flex items-center gap-2 mb-3">
                   <Stethoscope size={16} className="text-[#00765d]" />
-                  <span className="text-sm font-semibold text-gray-800">Appointment Details</span>
+                  <span className="text-sm font-semibold text-gray-800">Appointment details</span>
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
                   <div>
-                    <label className="block text-xs font-medium text-gray-600 mb-1">Facility</label>
+                    <label className={labelClass}>Facility</label>
                     {isLoadingFacilities ? (
-                      <div className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm flex items-center gap-2 text-gray-400">
+                      <div className={`${fieldClass} flex items-center gap-2 text-gray-400`}>
                         <Loader2 className="animate-spin" size={14} /> Loading...
                       </div>
                     ) : facilities.length === 0 ? (
-                      <div className="text-xs text-red-600 p-2 border border-red-200 rounded-lg">
+                      <div className="text-xs text-red-600 p-3 border border-red-200 rounded-lg bg-red-50">
                         No facilities available in your area.
                       </div>
                     ) : (
@@ -337,7 +267,7 @@ export default function BookAppointment() {
                           setSelectedDate(null);
                           setSelectedTime('');
                         }}
-                        className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm bg-white"
+                        className={fieldClass}
                         required
                       >
                         <option value="">Select a facility...</option>
@@ -348,11 +278,11 @@ export default function BookAppointment() {
                     )}
                   </div>
                   <div>
-                    <label className="block text-xs font-medium text-gray-600 mb-1">Appointment type</label>
+                    <label className={labelClass}>Appointment type</label>
                     <select
                       value={appointmentType}
                       onChange={(e) => setAppointmentType(e.target.value)}
-                      className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm bg-white"
+                      className={fieldClass}
                       required
                     >
                       <option value="">Select type...</option>
@@ -364,17 +294,17 @@ export default function BookAppointment() {
                 </div>
 
                 <div className="mb-4">
-                  <label className="block text-xs font-medium text-gray-600 mb-1">Select doctor</label>
+                  <label className={labelClass}>Select doctor</label>
                   {!selectedFacility ? (
-                    <div className="text-xs text-gray-400 p-2 border border-gray-200 rounded-lg">
+                    <div className="text-xs text-gray-400 p-3 border border-gray-200 rounded-lg bg-gray-50">
                       Choose a facility first.
                     </div>
                   ) : isLoadingDoctors ? (
-                    <div className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm flex items-center gap-2 text-gray-400">
+                    <div className={`${fieldClass} flex items-center gap-2 text-gray-400`}>
                       <Loader2 className="animate-spin" size={14} /> Loading doctors...
                     </div>
                   ) : doctors.length === 0 ? (
-                    <div className="text-xs text-red-600 p-2 border border-red-200 rounded-lg">
+                    <div className="text-xs text-red-600 p-3 border border-red-200 rounded-lg bg-red-50">
                       No doctors available at this facility.
                     </div>
                   ) : (
@@ -385,7 +315,7 @@ export default function BookAppointment() {
                         setSelectedDoctor(d || null);
                         setSelectedTime('');
                       }}
-                      className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm bg-white"
+                      className={fieldClass}
                       required
                     >
                       <option value="">Select a doctor...</option>
@@ -400,13 +330,11 @@ export default function BookAppointment() {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium text-gray-600 mb-1">
-                    Additional Notes (optional)
-                  </label>
+                  <label className={labelClass}>Additional notes (optional)</label>
                   <textarea
                     value={notes}
                     onChange={(e) => setNotes(e.target.value)}
-                    className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm"
+                    className={fieldClass}
                     rows={3}
                     placeholder="Any specific concern or context..."
                   />
@@ -414,28 +342,28 @@ export default function BookAppointment() {
               </div>
             </div>
 
-            <button
-              type="submit"
-              disabled={isBooking}
-              className="w-full md:w-auto md:ml-auto bg-[#00765d] hover:bg-[#00654f] text-white font-semibold py-3 px-8 rounded-lg flex items-center justify-center gap-2 disabled:opacity-50"
-            >
-              {isBooking ? <Loader2 className="animate-spin" size={18} /> : 'Confirm Appointment'}
-            </button>
+            <div className="flex justify-end pt-2 border-t border-gray-100">
+              <button
+                type="submit"
+                disabled={isBooking}
+                className="w-full md:w-auto bg-[#00765d] hover:bg-[#00654f] text-white font-semibold py-3 px-8 rounded-lg flex items-center justify-center gap-2 disabled:opacity-50 transition-colors"
+              >
+                {isBooking ? <Loader2 className="animate-spin" size={18} /> : 'Confirm appointment'}
+              </button>
+            </div>
           </form>
         </main>
 
         <aside className="space-y-4">
           {/* Calendar */}
-          <div className="bg-white rounded-2xl p-5 shadow-sm">
+          <div className="bg-white rounded-2xl border border-gray-100 p-5 shadow-sm">
             <div className="flex items-center gap-2 mb-3">
               <CalendarIcon size={16} className="text-[#00765d]" />
-              <span className="text-sm font-semibold text-gray-800">Select Date</span>
+              <span className="text-sm font-semibold text-gray-800">Select date</span>
             </div>
             <div className="text-center mb-3">
               <div className="text-lg font-bold text-gray-900">{calYear}</div>
-              <div className="text-2xl font-extrabold text-gray-800 tracking-wider">
-                {monthName}
-              </div>
+              <div className="text-2xl font-extrabold text-gray-800 tracking-wider">{monthName}</div>
             </div>
             <div className="grid grid-cols-7 gap-1 text-center text-xs font-semibold text-gray-500 mb-2">
               {DAYS_SHORT.map((d, i) => <div key={i}>{d}</div>)}
@@ -445,13 +373,11 @@ export default function BookAppointment() {
                 if (!day) return <div key={idx} />;
                 const iso = `${calYear}-${String(calMonth + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
                 const isPast = iso < tomorrowISO;
-                const isSelected =
-                  selectedDate &&
+                const isSelected = selectedDate &&
                   selectedDate.getFullYear() === calYear &&
                   selectedDate.getMonth() === calMonth &&
                   selectedDate.getDate() === day;
                 const isToday = iso === todayISO;
-
                 return (
                   <button
                     type="button"
@@ -459,12 +385,9 @@ export default function BookAppointment() {
                     disabled={isPast}
                     onClick={() => handleDayClick(day)}
                     className={`py-1.5 rounded-md text-xs font-medium transition-colors ${
-                      isSelected
-                        ? 'bg-[#00765d] text-white'
-                        : isPast
-                        ? 'text-gray-300 cursor-not-allowed'
-                        : isToday
-                        ? 'bg-[#E6F4F1] text-[#00765d]'
+                      isSelected ? 'bg-[#00765d] text-white'
+                        : isPast ? 'text-gray-300 cursor-not-allowed'
+                        : isToday ? 'bg-[#E6F4F1] text-[#00765d]'
                         : 'text-gray-700 hover:bg-gray-100'
                     }`}
                   >
@@ -493,12 +416,11 @@ export default function BookAppointment() {
           </div>
 
           {/* Time slots */}
-          <div className="bg-white rounded-2xl p-5 shadow-sm">
+          <div className="bg-white rounded-2xl border border-gray-100 p-5 shadow-sm">
             <div className="flex items-center gap-2 mb-3">
               <Clock size={16} className="text-[#00765d]" />
-              <span className="text-sm font-semibold text-gray-800">Available Times</span>
+              <span className="text-sm font-semibold text-gray-800">Available times</span>
             </div>
-
             {!selectedDoctor || !selectedDate ? (
               <div className="text-xs text-gray-400 text-center py-4">
                 Select a doctor and date to see available slots.

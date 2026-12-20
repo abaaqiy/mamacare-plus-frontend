@@ -18,7 +18,6 @@ export default function PatientDashboard() {
   const [records, setRecords] = useState<Record[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [cancellingId, setCancellingId] = useState<string | null>(null);
-
   const [fullName, setFullName] = useState('Patient');
 
   // ---- Load user name from localStorage ----
@@ -42,16 +41,9 @@ export default function PatientDashboard() {
           getMotherFollowUps(),
           axiosClient.get('/maternal-records/my-records'),
         ]);
-
-        if (aptRes.status === 'fulfilled') {
-          setAppointments(aptRes.value.data.appointments || []);
-        }
-        if (fuRes.status === 'fulfilled') {
-          setFollowUps(fuRes.value.data.followUps || []);
-        }
-        if (recRes.status === 'fulfilled') {
-          setRecords(recRes.value.data.records || []);
-        }
+        if (aptRes.status === 'fulfilled') setAppointments(aptRes.value.data.appointments || []);
+        if (fuRes.status === 'fulfilled') setFollowUps(fuRes.value.data.followUps || []);
+        if (recRes.status === 'fulfilled') setRecords(recRes.value.data.records || []);
       } catch (error) {
         console.error('Failed to fetch dashboard data', error);
       } finally {
@@ -61,36 +53,32 @@ export default function PatientDashboard() {
     fetchAll();
   }, []);
 
-  // ---- Derived data ----
-  const now = new Date();
+  const now = useMemo(() => new Date(), []);
 
-  // Greeting based on hour
   const greeting = useMemo(() => {
     const hour = now.getHours();
     if (hour < 12) return 'Good morning';
     if (hour < 18) return 'Good afternoon';
     return 'Good evening';
-  }, []);
+  }, [now]);
 
   const firstName = fullName.split(' ')[0] || 'there';
 
-  // Next appointment — the earliest one that's not cancelled/rejected/missed
   const nextAppointment = useMemo(() => {
     const upcoming = appointments
-      .filter((a) =>
-        ['PENDING', 'ASSIGNED', 'ACCEPTED'].includes(a.status) &&
-        new Date(a.scheduledAt) >= now
+      .filter(
+        (a) =>
+          ['PENDING', 'ASSIGNED', 'ACCEPTED'].includes(a.status) &&
+          new Date(a.scheduledAt) >= now
       )
       .sort(
         (a, b) =>
           new Date(a.scheduledAt).getTime() - new Date(b.scheduledAt).getTime()
       );
     return upcoming[0] || null;
-  }, [appointments]);
+  }, [appointments, now]);
 
-  // Pregnancy week — extracted from most recent record's gestationalAge
   const pregnancyWeek = useMemo(() => {
-    // gestationalAge is something like "24 weeks" — grab the number
     for (const r of records) {
       if (r.gestationalAge) {
         const match = String(r.gestationalAge).match(/(\d+)/);
@@ -100,7 +88,6 @@ export default function PatientDashboard() {
     return null;
   }, [records]);
 
-  // Follow-ups due + overdue
   const pendingFollowUps = useMemo(
     () => followUps.filter((f) => f.status === 'PENDING'),
     [followUps]
@@ -110,11 +97,9 @@ export default function PatientDashboard() {
     [pendingFollowUps, now]
   );
 
-  // Care reminders — derived from real data
   const careReminders = useMemo(() => {
     const list: { id: string; title: string; subtitle: string; tone: 'info' | 'warn' | 'ok' }[] = [];
 
-    // 1. Next appointment reminder
     if (nextAppointment) {
       const days = Math.ceil(
         (new Date(nextAppointment.scheduledAt).getTime() - now.getTime()) / 86_400_000
@@ -133,7 +118,6 @@ export default function PatientDashboard() {
       });
     }
 
-    // 2. Overdue follow-ups
     overdueFollowUps.slice(0, 2).forEach((f) => {
       list.push({
         id: `fu-${f._id}`,
@@ -143,7 +127,6 @@ export default function PatientDashboard() {
       });
     });
 
-    // 3. Pending follow-ups (upcoming)
     const upcomingFU = pendingFollowUps.filter((f) => new Date(f.dueAt) >= now).slice(0, 2);
     upcomingFU.forEach((f) => {
       list.push({
@@ -157,7 +140,6 @@ export default function PatientDashboard() {
     return list.slice(0, 4);
   }, [nextAppointment, pendingFollowUps, overdueFollowUps, now]);
 
-  // ---- Cancel appointment ----
   const handleCancel = async (id: string) => {
     if (!window.confirm('Are you sure you want to cancel this appointment?')) return;
     setCancellingId(id);
@@ -181,7 +163,7 @@ export default function PatientDashboard() {
       case 'ASSIGNED':
         return <span className="bg-purple-100 text-purple-700 px-2.5 py-1 rounded-md text-[10px] md:text-xs font-bold whitespace-nowrap">Doctor Assigned</span>;
       case 'ACCEPTED':
-        return <span className="bg-green-100 text-green-700 px-2.5 py-1 rounded-md text-[10px] md:text-xs font-bold whitespace-nowrap">Scheduled</span>;
+        return <span className="bg-[#E6F4F1] text-[#00765d] px-2.5 py-1 rounded-md text-[10px] md:text-xs font-bold whitespace-nowrap">Scheduled</span>;
       case 'REJECTED':
         return <span className="bg-red-100 text-red-700 px-2.5 py-1 rounded-md text-[10px] md:text-xs font-bold whitespace-nowrap">Rejected</span>;
       case 'CANCELLED':
@@ -213,8 +195,19 @@ export default function PatientDashboard() {
     }
   };
 
+  const scheduledDate = nextAppointment
+    ? new Date(nextAppointment.scheduledAt).toLocaleDateString('en-GB', {
+        day: 'numeric', month: 'short', year: 'numeric',
+      })
+    : '';
+  const scheduledTime = nextAppointment
+    ? new Date(nextAppointment.scheduledAt).toLocaleTimeString([], {
+        hour: '2-digit', minute: '2-digit',
+      })
+    : '';
+
   return (
-    <div className="max-w-[1300px] mx-auto space-y-6">
+    <div className="max-w-[1100px] mx-auto space-y-8">
 
       {/* ===================== HERO ===================== */}
       <div className="bg-[#E6F4F1] rounded-3xl p-6 md:p-8 flex flex-col md:flex-row items-start md:items-center justify-between gap-4 relative overflow-hidden">
@@ -226,7 +219,6 @@ export default function PatientDashboard() {
             Your maternal care overview for today.
           </p>
 
-          {/* Pregnancy week chip — only if we have real data */}
           {pregnancyWeek !== null && (
             <div className="inline-flex items-center gap-2 bg-white px-3 py-1.5 rounded-full text-xs font-semibold text-[#00765d] shadow-sm">
               <Heart size={12} /> Pregnancy · Week {pregnancyWeek}
@@ -243,11 +235,14 @@ export default function PatientDashboard() {
           </div>
         </div>
 
-        {/* Decorative illustration placeholder */}
-        <div className="hidden md:flex w-40 h-40 items-center justify-center text-[#00765d]/30 relative z-10">
-          <svg viewBox="0 0 200 200" className="w-full h-full" fill="currentColor" aria-hidden="true">
-            <circle cx="100" cy="100" r="80" opacity="0.2" />
-            <path d="M100 40c-20 0-35 15-35 35 0 5 1 10 3 14-10 5-18 15-18 28v20h100v-20c0-13-8-23-18-28 2-4 3-9 3-14 0-20-15-35-35-35z" />
+        {/* Illustration slot — swap for the PNG when you drop it in assets */}
+        <div className="hidden md:flex w-44 h-44 items-center justify-center relative z-10">
+          <svg viewBox="0 0 200 200" className="w-full h-full" aria-hidden="true">
+            <rect x="55" y="90" width="90" height="70" rx="20" fill="#00765d" opacity="0.15" />
+            <circle cx="100" cy="60" r="22" fill="#00765d" opacity="0.25" />
+            <path d="M70 150c0-25 15-40 30-40s30 15 30 40" fill="#00765d" opacity="0.35" />
+            <path d="M40 60c10-10 20-12 28-8" stroke="#E29A6A" strokeWidth="4" strokeLinecap="round" fill="none" />
+            <path d="M160 130c-10 8-20 10-28 6" stroke="#E29A6A" strokeWidth="4" strokeLinecap="round" fill="none" />
           </svg>
         </div>
       </div>
@@ -260,7 +255,9 @@ export default function PatientDashboard() {
           {/* Next appointment card */}
           <div className="bg-white rounded-2xl border border-gray-100 p-6 shadow-sm">
             {isLoading ? (
-              <div className="p-4 flex justify-center"><Loader2 className="animate-spin text-[#00765d]" size={24} /></div>
+              <div className="p-4 flex justify-center">
+                <Loader2 className="animate-spin text-[#00765d]" size={24} />
+              </div>
             ) : !nextAppointment ? (
               <div className="text-center py-4">
                 <p className="font-bold text-gray-800 mb-1">No upcoming appointment</p>
@@ -275,36 +272,24 @@ export default function PatientDashboard() {
             ) : (
               <>
                 <div className="flex items-start justify-between mb-3">
-                  <div>
-                    <p className="text-sm font-medium text-gray-500">Next appointment</p>
-                    <h3 className="text-lg font-bold text-gray-900 mt-1">
-                      {nextAppointment.reason || 'Consultation'}
-                    </h3>
-                  </div>
+                  <p className="text-sm font-medium text-gray-500">Next appointment</p>
                   {getStatusBadge(nextAppointment.status)}
                 </div>
 
-                <div className="text-sm text-gray-600 space-y-1 mb-4">
-                  <div className="flex items-center gap-2">
-                    <Calendar size={14} className="text-gray-400" />
-                    {new Date(nextAppointment.scheduledAt).toLocaleDateString('en-GB', {
-                      day: 'numeric', month: 'long', year: 'numeric',
-                    })}
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <Clock size={14} className="text-gray-400" />
-                    {new Date(nextAppointment.scheduledAt).toLocaleTimeString([], {
-                      hour: '2-digit', minute: '2-digit',
-                    })}
-                  </div>
-                </div>
+                <h3 className="text-lg font-bold text-gray-900 mb-1">
+                  {nextAppointment.reason || 'Antenatal consultation'}
+                </h3>
+                <p className="text-sm text-gray-600 mb-4">
+                  {nextAppointment.facility?.name || 'MamaCare Clinic'}
+                  <span className="text-gray-300 mx-1.5">·</span>
+                  {getDoctorName(nextAppointment)}
+                </p>
 
-                <div className="text-sm text-gray-600 mb-4">
-                  <p className="font-medium text-gray-700">
-                    {nextAppointment.facility?.name || 'MamaCare Clinic'}
-                  </p>
-                  <p className="text-gray-500">{getDoctorName(nextAppointment)}</p>
-                </div>
+                <p className="text-sm font-semibold text-gray-800 mb-5">
+                  {scheduledDate}
+                  <span className="text-gray-300 mx-1.5">·</span>
+                  {scheduledTime}
+                </p>
 
                 <div className="flex justify-end">
                   <Link
@@ -322,7 +307,9 @@ export default function PatientDashboard() {
           <div className="bg-white rounded-2xl border border-gray-100 p-6 shadow-sm">
             <h3 className="font-bold text-gray-900 mb-4">Care reminders</h3>
             {isLoading ? (
-              <div className="p-4 flex justify-center"><Loader2 className="animate-spin text-[#00765d]" size={20} /></div>
+              <div className="p-4 flex justify-center">
+                <Loader2 className="animate-spin text-[#00765d]" size={20} />
+              </div>
             ) : careReminders.length === 0 ? (
               <p className="text-sm text-gray-500">You're all caught up — no pending reminders.</p>
             ) : (
@@ -375,7 +362,7 @@ export default function PatientDashboard() {
 
       {/* ===================== YOUR MATERNAL CARE ===================== */}
       <div className="bg-[#FFF7F0] rounded-2xl p-6 border border-orange-100">
-        <h2 className="text-lg font-bold text-gray-900 mb-3">Your maternal care</h2>
+        <h2 className="text-lg font-bold text-gray-900 mb-2">Your maternal care</h2>
         <p className="text-sm font-semibold text-[#00765d] mb-1">Pregnancy resources</p>
         <p className="text-sm text-gray-600">
           Explore reviewed information for your current stage of care.
@@ -386,9 +373,13 @@ export default function PatientDashboard() {
       <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-6">
         <h2 className="text-lg font-bold text-gray-800 mb-4">All appointments</h2>
         {isLoading ? (
-          <div className="p-8 flex justify-center"><Loader2 className="animate-spin text-[#00765d]" /></div>
+          <div className="p-8 flex justify-center">
+            <Loader2 className="animate-spin text-[#00765d]" />
+          </div>
         ) : appointments.length === 0 ? (
-          <div className="p-8 text-center text-gray-500 text-sm">You have no appointments yet.</div>
+          <div className="p-8 text-center text-gray-500 text-sm">
+            You have no appointments yet.
+          </div>
         ) : (
           <div className="space-y-4">
             {appointments.map((apt) => (
