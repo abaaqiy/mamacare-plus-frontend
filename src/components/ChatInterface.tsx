@@ -3,6 +3,7 @@ import { Send, Loader2, ArrowLeft, Reply, X, MessageCircle } from 'lucide-react'
 import { toast } from 'sonner';
 import { getMyConversations, getConversationMessages, sendMessage } from '../api/messaging';
 import { connectSocket, getSocket } from '../api/socket';
+import { openWhatsApp } from '../utils/whatsapp';
 
 export default function ChatInterface() {
   const [conversations, setConversations] = useState<any[]>([]);
@@ -31,6 +32,14 @@ export default function ChatInterface() {
   const getChatPartnerName = (conv: any) => {
     if (isPatient) return `Dr. ${conv.healthcareWorker?.user?.fullName || 'Doctor'}`;
     return conv.mother?.fullName || 'Patient';
+  };
+
+  const getChatPartnerPhone = (conv: any): string | null => {
+    if (!conv) return null;
+    if (isPatient) {
+      return conv.healthcareWorker?.user?.phone || null;
+    }
+    return conv.mother?.phone || null;
   };
 
   const getPartnerId = (conv: any): string | null => {
@@ -204,16 +213,31 @@ export default function ChatInterface() {
     }
   };
 
+  // ---- WHATSAPP (WORKS FOR BOTH PATIENT & HEALTH WORKER) ----
+  const partnerPhone = activeConversation ? getChatPartnerPhone(activeConversation) : null;
+  const partnerName = activeConversation ? getChatPartnerName(activeConversation) : '';
+
   const handleWhatsApp = () => {
-    const phone = activeConversation?.healthcareWorker?.user?.phone;
-    if (!phone) { toast.error('This doctor has no phone number on file.'); return; }
-    const cleanPhone = String(phone).replace(/[^\d+]/g, '');
-    const doctorName = activeConversation?.healthcareWorker?.user?.fullName || 'Doctor';
-    const message = encodeURIComponent(`Hello Dr. ${doctorName}, this is a message from MamaCare+.`);
-    window.open(`https://wa.me/${cleanPhone}?text=${message}`, '_blank', 'noopener,noreferrer');
+    if (!partnerPhone) {
+      toast.error(
+        isPatient
+          ? 'This doctor has no phone number on file.'
+          : 'This patient has no phone number on file.'
+      );
+      return;
+    }
+
+    const message = isPatient
+      ? `Hello Dr. ${partnerName.replace(/^Dr\.\s*/i, '')}, I'm reaching out from MamaCare+ regarding my maternal care.`
+      : `Hello ${partnerName}, this is your care team from MamaCare+. I'm following up regarding your maternal care.`;
+
+    const opened = openWhatsApp(partnerPhone, message);
+    if (!opened) {
+      toast.error('Invalid phone number for WhatsApp.');
+    }
   };
 
-  const showWhatsApp = isPatient && activeConversation?.healthcareWorker?.user?.phone;
+  const showWhatsApp = Boolean(partnerPhone);
   const showSidebarClass = activeConversation ? 'hidden md:flex' : 'flex';
   const showChatClass = activeConversation ? 'flex' : 'hidden md:flex';
 
@@ -224,7 +248,9 @@ export default function ChatInterface() {
         <div className={`${showSidebarClass} w-full md:w-1/3 border-r border-gray-100 flex-col bg-white`}>
           <div className="p-4 border-b border-gray-100">
             <h2 className="text-lg font-bold text-gray-900">Messages</h2>
-            <p className="text-xs text-gray-500 mt-0.5">Chat with your care team.</p>
+            <p className="text-xs text-gray-500 mt-0.5">
+              {isPatient ? 'Chat with your care team.' : 'Chat with your patients.'}
+            </p>
           </div>
           <div className="flex-1 overflow-y-auto">
             {isLoadingChats ? (
@@ -297,14 +323,18 @@ export default function ChatInterface() {
                   <p className="text-xs text-gray-500 h-4">
                     {partnerIsTyping ? (
                       <span className="text-[#00765d] font-medium">typing…</span>
-                    ) : partnerIsOnline ? 'Online' : 'Offline'}
+                    ) : partnerIsOnline ? 'Online' : partnerPhone || 'Offline'}
                   </p>
                 </div>
                 {showWhatsApp && (
                   <button
                     onClick={handleWhatsApp}
                     className="bg-[#25D366] hover:bg-[#1ebe5a] text-white px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 shadow-sm transition-colors shrink-0"
-                    title="Open WhatsApp chat with your doctor"
+                    title={
+                      isPatient
+                        ? 'Open WhatsApp chat with your doctor'
+                        : 'Open WhatsApp chat with this patient'
+                    }
                   >
                     <MessageCircle size={14} />
                     <span className="hidden sm:inline">WhatsApp</span>
@@ -438,6 +468,7 @@ export default function ChatInterface() {
               <div><span className="text-gray-400">socket.connected:</span> <span className={socketConnected ? 'text-green-400' : 'text-red-400'}>{String(socketConnected)}</span></div>
               <div><span className="text-gray-400">my user id:</span> {currentUserId || 'null'}</div>
               <div><span className="text-gray-400">partner id:</span> {partnerId || 'null'}</div>
+              <div><span className="text-gray-400">partner phone:</span> {partnerPhone || 'null'}</div>
               <div><span className="text-gray-400">onlineUsers ({onlineUsers.size}):</span> {[...onlineUsers].join(', ') || '—'}</div>
               <div><span className="text-gray-400">typingUsers ({typingUsers.size}):</span> {[...typingUsers].join(', ') || '—'}</div>
               <div><span className="text-gray-400">partnerIsOnline:</span> <span className={partnerIsOnline ? 'text-green-400' : 'text-red-400'}>{String(partnerIsOnline)}</span></div>

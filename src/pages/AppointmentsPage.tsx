@@ -4,6 +4,7 @@ import { Calendar, Clock, Loader2, X, FileText, MessageCircle } from 'lucide-rea
 import { toast } from 'sonner';
 import { getWorkerAppointments, updateAppointmentStatus, createFollowUp } from '../api/appointments';
 import { createRecord } from '../api/records';
+import { openWhatsApp } from '../utils/whatsapp';
 
 export default function AppointmentsPage() {
   const location = useLocation();
@@ -12,7 +13,6 @@ export default function AppointmentsPage() {
   const [appointments, setAppointments] = useState<any[]>([]);
   const [isLoading, setIsLoading] = useState(true);
 
-  // Modals state
   const [isRecordModalOpen, setIsRecordModalOpen] = useState(false);
   const [selectedPatient, setSelectedPatient] = useState<any>(null);
   const [isSavingRecord, setIsSavingRecord] = useState(false);
@@ -103,7 +103,7 @@ export default function AppointmentsPage() {
     }
   };
 
-  // ---- WHATSAPP REMINDER ----
+  // ---- WHATSAPP REMINDER (fetches apt.mother.phone) ----
   const handleWhatsAppReminder = (apt: any) => {
     const phone = apt.mother?.phone;
     if (!phone) {
@@ -111,7 +111,6 @@ export default function AppointmentsPage() {
       return;
     }
 
-    const cleanPhone = String(phone).replace(/[^\d+]/g, '');
     const patientName = apt.mother?.fullName || 'Patient';
     const facilityName = apt.facility?.name || 'MamaCare Clinic';
     const dateStr = new Date(apt.scheduledAt).toLocaleDateString('en-GB', {
@@ -121,14 +120,14 @@ export default function AppointmentsPage() {
       hour: '2-digit', minute: '2-digit',
     });
 
-    const message = encodeURIComponent(
-      `Hello ${patientName}, this is a friendly reminder from ${facilityName}. You have an appointment scheduled for ${dateStr} at ${timeStr}.\n\nPlease reply if you need to reschedule or have any questions.\n\nThank you,\nMamaCare+`
-    );
+    const message = `Hello ${patientName}, this is a friendly reminder from ${facilityName}. You have an appointment scheduled for ${dateStr} at ${timeStr}.\n\nPlease reply if you need to reschedule or have any questions.\n\nThank you,\nMamaCare+`;
 
-    window.open(`https://wa.me/${cleanPhone}?text=${message}`, '_blank', 'noopener,noreferrer');
+    const opened = openWhatsApp(phone, message);
+    if (!opened) {
+      toast.error('Invalid phone number for WhatsApp.');
+    }
   };
 
-  // ASSIGNED and ACCEPTED are both treated as "Scheduled" (no doctor approval step)
   const getStatusLabel = (status: string) => {
     switch (status) {
       case 'ASSIGNED':
@@ -157,7 +156,6 @@ export default function AppointmentsPage() {
     );
   };
 
-  // ---- SEARCH + FILTER ----
   const filteredBySearch = appointments.filter(
     (apt) =>
       (apt.mother?.fullName || '').toLowerCase().includes(searchQuery) ||
@@ -234,7 +232,6 @@ export default function AppointmentsPage() {
                     <td className="px-4 md:px-6 py-4">{getStatusBadge(apt.status)}</td>
                     <td className="px-4 md:px-6 py-4 text-right whitespace-nowrap">
                       <div className="flex justify-end items-center gap-2 flex-wrap">
-                        {/* Assignment is final — no Accept/Reject for ACCEPTED. Only finalise outcome. */}
                         {(apt.status === 'ACCEPTED' || apt.status === 'ASSIGNED') && (
                           <>
                             <button
@@ -270,11 +267,16 @@ export default function AppointmentsPage() {
                           </button>
                         )}
 
-                        {(apt.status === 'ACCEPTED' || apt.status === 'ASSIGNED') && apt.mother?.phone && (
+                        {(apt.status === 'ACCEPTED' || apt.status === 'ASSIGNED') && (
                           <button
                             onClick={() => handleWhatsAppReminder(apt)}
-                            className="bg-[#25D366] hover:bg-[#1ebe5a] text-white px-2 md:px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 shadow-sm transition-colors"
-                            title="Send appointment reminder via WhatsApp"
+                            disabled={!apt.mother?.phone}
+                            className="bg-[#25D366] hover:bg-[#1ebe5a] text-white px-2 md:px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 shadow-sm transition-colors disabled:opacity-40"
+                            title={
+                              apt.mother?.phone
+                                ? 'Send appointment reminder via WhatsApp'
+                                : 'Patient has no phone number on file'
+                            }
                           >
                             <MessageCircle size={14} /> Remind
                           </button>
