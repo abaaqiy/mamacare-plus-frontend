@@ -9,8 +9,10 @@ import {
   Menu,
   X,
   Headphones,
+  LogOut,
   ExternalLink,
 } from 'lucide-react';
+import { toast } from 'sonner';
 import logo from '../assets/mamacare-logo.png';
 
 const NAV_ITEMS = [
@@ -22,7 +24,7 @@ const NAV_ITEMS = [
 ];
 
 function getBreadcrumbLabel(pathname: string): string {
-  if (pathname.startsWith('/patient/dashboard')) return 'Overview';
+  if (pathname === '/patient' || pathname.startsWith('/patient/dashboard')) return 'Overview';
   if (pathname.startsWith('/patient/book')) return 'Book appointment';
   if (pathname.startsWith('/patient/booking-confirmed')) return 'Booking confirmed';
   if (pathname.startsWith('/patient/messages')) return 'Messages';
@@ -35,6 +37,7 @@ export default function PatientLayout() {
   const location = useLocation();
   const navigate = useNavigate();
   const [mobileOpen, setMobileOpen] = useState(false);
+
   const [user, setUser] = useState<any>(() => {
     try {
       return JSON.parse(localStorage.getItem('mamacare_user') || '{}');
@@ -43,7 +46,7 @@ export default function PatientLayout() {
     }
   });
 
-  // Refresh user when profile/onboarding updates
+  // Keep user state synced with profile/onboarding updates
   useEffect(() => {
     const refresh = () => {
       try {
@@ -59,26 +62,35 @@ export default function PatientLayout() {
     return () => window.removeEventListener('mamacare:user-updated', refresh);
   }, []);
 
-  // Close mobile drawer on route change
+  // Close mobile menu whenever route changes
   useEffect(() => {
     setMobileOpen(false);
   }, [location.pathname]);
 
+  const handleLogout = () => {
+    localStorage.removeItem('mamacare_token');
+    localStorage.removeItem('mamacare_user');
+    toast.success('Logged out successfully.');
+    navigate('/login', { replace: true });
+  };
+
+  // Dynamic breadcrumb based on current URL
   const activeLabel = getBreadcrumbLabel(location.pathname);
 
   const fullName: string = user?.fullName || 'Patient';
-  const initials = fullName
-    .split(' ')
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((n: string) => n[0]?.toUpperCase())
-    .join('') || 'P';
+  const initials =
+    fullName
+      .split(' ')
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((n: string) => n[0]?.toUpperCase())
+      .join('') || 'P';
 
-  // Dynamic support subtitle from user's real facility/location/status
   const facilityName =
     typeof user?.facility === 'object' && user?.facility !== null
       ? user.facility.name
       : null;
+
   const supportSubtitle =
     facilityName ||
     [user?.city, user?.state].filter(Boolean).join(', ') ||
@@ -91,7 +103,11 @@ export default function PatientLayout() {
       const text = encodeURIComponent(
         `Hello MamaCare+ support, I need help with my account (${user?.email || 'patient'}).`
       );
-      window.open(`https://wa.me/${supportWhatsAppNumber}?text=${text}`, '_blank', 'noopener,noreferrer');
+      window.open(
+        `https://wa.me/${supportWhatsAppNumber}?text=${text}`,
+        '_blank',
+        'noopener,noreferrer'
+      );
     } else {
       navigate('/patient/messages');
     }
@@ -127,8 +143,8 @@ export default function PatientLayout() {
         ))}
       </nav>
 
-      {/* Dynamic Support Card */}
-      <div className="p-3">
+      {/* Support Card */}
+      <div className="px-3 pt-3">
         <div className="bg-[#FFF7F0] border border-[#F3E2D3] rounded-2xl p-4">
           <div className="flex items-center gap-2 mb-1">
             <Headphones size={15} className="text-[#E29A6A] shrink-0" />
@@ -153,6 +169,18 @@ export default function PatientLayout() {
           </button>
         </div>
       </div>
+
+      {/* RESTORED LOGOUT BUTTON */}
+      <div className="p-3 border-t border-[#E6F4F1] mt-3">
+        <button
+          type="button"
+          onClick={handleLogout}
+          className="w-full flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl text-sm font-semibold text-red-600 hover:bg-red-50 transition-all"
+        >
+          <LogOut size={17} />
+          Log out
+        </button>
+      </div>
     </div>
   );
 
@@ -174,7 +202,7 @@ export default function PatientLayout() {
             <button
               type="button"
               onClick={() => setMobileOpen(false)}
-              className="absolute top-4 right-4 text-gray-500 hover:text-gray-800 p-1"
+              className="absolute top-4 right-4 text-gray-500 hover:text-gray-800 p-1 z-10"
               aria-label="Close menu"
             >
               <X size={20} />
