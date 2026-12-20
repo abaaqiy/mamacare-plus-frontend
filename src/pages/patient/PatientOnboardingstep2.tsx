@@ -16,13 +16,20 @@ export default function PatientOnboardingStep2() {
   const navigate = useNavigate();
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  const savedStep2 = (() => {
+    try {
+      return JSON.parse(localStorage.getItem('mamacare_onboarding_step2') || '{}');
+    } catch {
+      return {};
+    }
+  })();
+
   const [formData, setFormData] = useState({
-    maternalStatus: '',
-    weeksPregnant: '',
-    expectedDeliveryDate: '',
-    hasPriorBirth: false,
-    lastBirthDate: '',
-    firstVisit: '',
+    maternalStatus: savedStep2.maternalStatus || '',
+    weeksPregnant: savedStep2.weeksPregnant || '',
+    hasPriorBirth: savedStep2.hasPriorBirth || false,
+    lastBirthDate: savedStep2.lastBirthDate || '',
+    firstVisit: savedStep2.firstVisit || '',
   });
 
   const handleChange = (
@@ -42,11 +49,28 @@ export default function PatientOnboardingStep2() {
 
     setIsSubmitting(true);
     try {
-      localStorage.setItem('mamacare_onboarding_step2', JSON.stringify(formData));
+      const cleaned = {
+        maternalStatus: formData.maternalStatus,
+        weeksPregnant: formData.weeksPregnant ? Number(formData.weeksPregnant) : null,
+        hasPriorBirth: formData.hasPriorBirth,
+        lastBirthDate: formData.hasPriorBirth ? formData.lastBirthDate : '',
+        firstVisit: formData.firstVisit,
+      };
+
+      localStorage.setItem('mamacare_onboarding_step2', JSON.stringify(cleaned));
+
+      const existingAll = (() => {
+        try {
+          return JSON.parse(localStorage.getItem('mamacare_onboarding_data') || '{}');
+        } catch {
+          return {};
+        }
+      })();
+      localStorage.setItem('mamacare_onboarding_data', JSON.stringify({ ...existingAll, ...cleaned }));
 
       await axiosClient
         .patch('/auth/profile', {
-          maternalStatus: formData.maternalStatus,
+          maternalStatus: cleaned.maternalStatus,
         })
         .catch(() => {});
 
@@ -60,8 +84,13 @@ export default function PatientOnboardingStep2() {
     'w-full px-3.5 py-2.5 bg-white border border-gray-200 rounded-lg text-sm text-gray-800 focus:outline-none focus:ring-2 focus:ring-[#007A70]/25 focus:border-[#007A70] transition-all';
   const labelClass = 'block text-sm font-semibold text-gray-800 mb-1.5';
 
-  const showPregnancyFields = formData.maternalStatus === 'Currently Pregnant' || formData.maternalStatus === 'Pregnant and Breastfeeding';
-  const showBreastfeedingFields = formData.maternalStatus === 'Currently Breastfeeding' || formData.maternalStatus === 'Pregnant and Breastfeeding' || formData.maternalStatus === 'Recently given birth';
+  const showPregnancyFields =
+    formData.maternalStatus === 'Currently Pregnant' ||
+    formData.maternalStatus === 'Pregnant and Breastfeeding';
+  const showPriorBirthFields =
+    formData.maternalStatus === 'Recently given birth' ||
+    formData.maternalStatus === 'Currently Breastfeeding' ||
+    formData.maternalStatus === 'Pregnant and Breastfeeding';
 
   return (
     <div className="min-h-screen bg-[#F0F8F6] flex items-center justify-center p-4 sm:p-6 lg:p-8">
@@ -109,35 +138,22 @@ export default function PatientOnboardingStep2() {
                 </div>
 
                 {showPregnancyFields && (
-                  <>
-                    <div>
-                      <label className={labelClass}>How many weeks pregnant are you?</label>
-                      <input
-                        name="weeksPregnant"
-                        value={formData.weeksPregnant}
-                        onChange={handleChange}
-                        type="number"
-                        min={1}
-                        max={42}
-                        className={inputClass}
-                        placeholder="e.g. 24"
-                      />
-                    </div>
-
-                    <div>
-                      <label className={labelClass}>Expected delivery date</label>
-                      <input
-                        name="expectedDeliveryDate"
-                        value={formData.expectedDeliveryDate}
-                        onChange={handleChange}
-                        type="date"
-                        className={inputClass}
-                      />
-                    </div>
-                  </>
+                  <div>
+                    <label className={labelClass}>How many weeks pregnant are you?</label>
+                    <input
+                      name="weeksPregnant"
+                      value={formData.weeksPregnant}
+                      onChange={handleChange}
+                      type="number"
+                      min={1}
+                      max={42}
+                      className={inputClass}
+                      placeholder="e.g. 24"
+                    />
+                  </div>
                 )}
 
-                {showBreastfeedingFields && (
+                {showPriorBirthFields && (
                   <div className="space-y-3">
                     <label className="flex items-center gap-2 text-sm text-gray-700">
                       <input

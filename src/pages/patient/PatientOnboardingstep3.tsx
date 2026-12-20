@@ -17,11 +17,19 @@ export default function PatientOnboardingStep3() {
   const navigate = useNavigate();
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  const savedStep3 = (() => {
+    try {
+      return JSON.parse(localStorage.getItem('mamacare_onboarding_step3') || '{}');
+    } catch {
+      return {};
+    }
+  })();
+
   const [formData, setFormData] = useState({
-    preferredFacilityId: '',
-    preferredChannel: '',
-    topics: [] as string[],
-    notifications: true,
+    preferredFacilityId: savedStep3.preferredFacilityId || '',
+    preferredChannel: savedStep3.preferredChannel || '',
+    topics: (savedStep3.topics as string[]) || [],
+    notifications: savedStep3.notifications ?? true,
   });
 
   const toggleTopic = (topic: string) => {
@@ -42,16 +50,109 @@ export default function PatientOnboardingStep3() {
     try {
       localStorage.setItem('mamacare_onboarding_step3', JSON.stringify(formData));
 
-      await axiosClient
+      // Combine all steps into one object
+      const step1 = (() => {
+        try {
+          return JSON.parse(localStorage.getItem('mamacare_onboarding_step1') || '{}');
+        } catch {
+          return {};
+        }
+      })();
+      const step2 = (() => {
+        try {
+          return JSON.parse(localStorage.getItem('mamacare_onboarding_step2') || '{}');
+        } catch {
+          return {};
+        }
+      })();
+
+      const fullOnboardingProfile = {
+        ...step1,
+        ...step2,
+        preferredFacilityId: formData.preferredFacilityId,
+        preferredChannel: formData.preferredChannel,
+        healthTopics: formData.topics,
+        onboardingComplete: true,
+        completedAt: new Date().toISOString(),
+      };
+
+      localStorage.setItem('mamacare_onboarding_data', JSON.stringify(fullOnboardingProfile));
+
+      // Save initial health record baseline (doctor will add clinical vitals later)
+      const existingRecords = (() => {
+        try {
+          const raw = JSON.parse(localStorage.getItem('mamacare_health_records') || '[]');
+          return Array.isArray(raw) ? raw : [];
+        } catch {
+          return [];
+        }
+      })();
+
+      const baselineRecord = {
+        id: `onboarding-${Date.now()}`,
+        source: 'ONBOARDING',
+        date: new Date().toISOString(),
+        recordedBy: 'Patient Onboarding',
+        // Clinical vitals remain null until doctor attends an appointment
+        gestationalAge: step2.weeksPregnant ? `${step2.weeksPregnant} weeks` : 'Not yet recorded',
+        bloodPressure: null,
+        weight: null,
+        temperature: null,
+        notes: 'Onboarding health details recorded. Clinical vitals will be updated after your doctor attends to you at an appointment.',
+        onboardingDetails: {
+          fullName: step1.fullName,
+          age: step1.age,
+          phone: step1.phone,
+          location: step1.location,
+          maternalStatus: step2.maternalStatus,
+          weeksPregnant: step2.weeksPregnant,
+          hasPriorBirth: step2.hasPriorBirth,
+          lastBirthDate: step2.lastBirthDate,
+          firstVisit: step2.firstVisit,
+          preferredChannel: formData.preferredChannel,
+          healthTopics: formData.topics,
+        },
+      };
+
+      // Replace prior onboarding baseline if exists, otherwise append
+      const filtered = existingRecords.filter((r: any) => r.source !== 'ONBOARDING');
+      localStorage.setItem('mamacare_health_records', JSON.stringify([baselineRecord, ...filtered]));
+
+      // Sync to backend profile
+      const res = await axiosClient
         .patch('/auth/profile', {
           preferredChannel: formData.preferredChannel,
           healthTopics: formData.topics,
           onboardingComplete: true,
+          age: step1.age ?? undefined,
+          maternalStatus: step2.maternalStatus || undefined,
+          city: step1.location || undefined,
+          phone: step1.phone || undefined,
+          fullName: step1.fullName || undefined,
         })
-        .catch(() => {});
+        .catch(() => null);
 
-      toast.success('Onboarding complete!');
-      navigate('/patient/dashboard');
+      // Update cached user so ProtectedRoute/LoginPage allow dashboard access
+      const cachedUser = (() => {
+        try {
+          return JSON.parse(localStorage.getItem('mamacare_user') || '{}');
+        } catch {
+          return {};
+        }
+      })();
+
+      const updatedUser = {
+        ...cachedUser,
+        ...(res?.data?.user || {}),
+        ...fullOnboardingProfile,
+        onboardingComplete: true,
+      };
+
+      localStorage.setItem('mamacare_user', JSON.stringify(updatedUser));
+      window.dispatchEvent(new CustomEvent('mamacare:user-updated'));
+
+      toast.success('Onboarding complete! Welcome to your dashboard.');
+      navigate('/patient/dashboard', { replace: true });
     } catch {
       toast.error('Could not complete onboarding.');
     } finally {

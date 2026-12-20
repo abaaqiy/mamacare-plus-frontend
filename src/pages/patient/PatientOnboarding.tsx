@@ -9,11 +9,19 @@ export default function PatientOnboarding() {
   const navigate = useNavigate();
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  const savedStep1 = (() => {
+    try {
+      return JSON.parse(localStorage.getItem('mamacare_onboarding_step1') || '{}');
+    } catch {
+      return {};
+    }
+  })();
+
   const [formData, setFormData] = useState({
-    fullName: '',
-    age: '',
-    phone: '',
-    location: '',
+    fullName: savedStep1.fullName || '',
+    age: savedStep1.age || '',
+    phone: savedStep1.phone || '',
+    location: savedStep1.location || '',
   });
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -27,15 +35,22 @@ export default function PatientOnboarding() {
 
     setIsSubmitting(true);
     try {
-      localStorage.setItem('mamacare_onboarding_step1', JSON.stringify(formData));
+      const cleaned = {
+        fullName: formData.fullName.trim(),
+        age: formData.age ? Number(formData.age) : null,
+        phone: formData.phone.trim(),
+        location: formData.location.trim(),
+      };
 
-      // Best-effort sync to backend
+      localStorage.setItem('mamacare_onboarding_step1', JSON.stringify(cleaned));
+      localStorage.setItem('mamacare_onboarding_data', JSON.stringify(cleaned));
+
       await axiosClient
         .patch('/auth/profile', {
-          fullName: formData.fullName.trim(),
-          age: formData.age ? Number(formData.age) : undefined,
-          phone: formData.phone.trim(),
-          city: formData.location.trim() || undefined,
+          fullName: cleaned.fullName,
+          age: cleaned.age ?? undefined,
+          phone: cleaned.phone,
+          city: cleaned.location || undefined,
         })
         .catch(() => {});
 
@@ -131,7 +146,7 @@ export default function PatientOnboarding() {
                     onChange={handleChange}
                     type="text"
                     className={inputClass}
-                    placeholder="Enter your location"
+                    placeholder="Enter your location / LGA"
                   />
                 </div>
               </div>
