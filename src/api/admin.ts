@@ -67,8 +67,8 @@ export const getAllMothers = async () => {
 };
 
 export const assignMotherToFacility = async (motherId: string, facilityId: string) => {
-  const response = await axiosClient.patch(`/auth/mothers/${motherId}/facility`, { facilityId });
-  return response.data;
+  const res = await axiosClient.patch(`/auth/mothers/${motherId}/assign-facility`, { facilityId });
+  return res.data;
 };
 
 export const registerPatient = async (data: any) => {

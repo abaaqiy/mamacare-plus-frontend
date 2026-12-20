@@ -14,7 +14,6 @@ import {
 
 type Tab = 'overview' | 'facilities' | 'workers' | 'patients';
 
-// Doctor-only specialties — Nursing / Midwifery / Neonatology removed
 const SPECIALTY_OPTIONS = [
   'General Medicine',
   'Obstetrics & Gynecology',
@@ -272,9 +271,19 @@ export default function AdminDashboard() {
   const handleAssignFacility = async (motherId: string, facilityId: string) => {
     if (!facilityId) return;
     try {
-      await assignMotherToFacility(motherId, facilityId);
+      const res = await assignMotherToFacility(motherId, facilityId);
+      // Update in-place using the populated facility returned by the backend
+      const updatedFacility =
+        res?.mother?.facility ||
+        facilities.find((f: any) => f._id === facilityId) ||
+        facilityId;
+
+      setMothers((prev) =>
+        prev.map((m) =>
+          m._id === motherId ? { ...m, facility: updatedFacility } : m
+        )
+      );
       toast.success('Facility assigned');
-      fetchData();
     } catch (err: any) {
       toast.error(err.response?.data?.message || 'Failed to assign facility');
     }
@@ -350,7 +359,6 @@ export default function AdminDashboard() {
       {activeTab === 'overview' && (
         <div className="space-y-6">
           <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
-            {/* Total Facilities */}
             <div className="bg-white p-5 rounded-2xl border border-gray-100 shadow-sm">
               <div className="w-11 h-11 rounded-full bg-mamacare-dark/10 flex items-center justify-center text-mamacare-dark mb-3">
                 <Building2 size={22} />
@@ -364,7 +372,6 @@ export default function AdminDashboard() {
               </p>
             </div>
 
-            {/* Active Facilities */}
             <div className="bg-white p-5 rounded-2xl border border-gray-100 shadow-sm">
               <div className="w-11 h-11 rounded-full bg-green-50 flex items-center justify-center text-green-600 mb-3">
                 <Power size={22} />
@@ -376,7 +383,6 @@ export default function AdminDashboard() {
               <p className="text-xs text-gray-400 mt-1">Currently operating</p>
             </div>
 
-            {/* Deactivated Facilities */}
             <div className="bg-white p-5 rounded-2xl border border-gray-100 shadow-sm">
               <div className="w-11 h-11 rounded-full bg-red-50 flex items-center justify-center text-red-500 mb-3">
                 <PowerOff size={22} />
@@ -388,7 +394,6 @@ export default function AdminDashboard() {
               <p className="text-xs text-gray-400 mt-1">Inactive or closed</p>
             </div>
 
-            {/* Total Workers */}
             <div className="bg-white p-5 rounded-2xl border border-gray-100 shadow-sm">
               <div className="w-11 h-11 rounded-full bg-mamacare-light/20 flex items-center justify-center text-mamacare-light mb-3">
                 <Stethoscope size={22} />
@@ -402,7 +407,6 @@ export default function AdminDashboard() {
               </p>
             </div>
 
-            {/* Total Patients */}
             <div className="bg-white p-5 rounded-2xl border border-gray-100 shadow-sm">
               <div className="w-11 h-11 rounded-full bg-blue-50 flex items-center justify-center text-blue-500 mb-3">
                 <Users size={22} />
@@ -414,7 +418,6 @@ export default function AdminDashboard() {
               <p className="text-xs text-gray-400 mt-1">Registered mothers</p>
             </div>
 
-            {/* Assigned Patients */}
             <div className="bg-white p-5 rounded-2xl border border-gray-100 shadow-sm">
               <div className="w-11 h-11 rounded-full bg-green-50 flex items-center justify-center text-green-600 mb-3">
                 <UserCheck size={22} />
@@ -426,7 +429,6 @@ export default function AdminDashboard() {
               <p className="text-xs text-gray-400 mt-1">Linked to a facility</p>
             </div>
 
-            {/* Unassigned Patients */}
             <div className="bg-white p-5 rounded-2xl border border-gray-100 shadow-sm">
               <div className="w-11 h-11 rounded-full bg-orange-50 flex items-center justify-center text-orange-500 mb-3">
                 <UserX size={22} />
@@ -675,7 +677,7 @@ export default function AdminDashboard() {
           <div className="bg-blue-50 border border-blue-100 text-blue-700 px-4 py-3 rounded-lg text-sm flex items-start gap-2">
             <Users size={16} className="mt-0.5 shrink-0" />
             <div>
-              Patients self-register from the login page. Use this view to monitor them, assign them to a facility, or remove accounts if needed.
+              Patients self-register from the login page and their sign-up facility is auto-assigned. Use this view to monitor them, reassign their facility, or remove accounts if needed.
             </div>
           </div>
 
@@ -971,7 +973,6 @@ export default function AdminDashboard() {
                 </select>
               </div>
 
-              {/* Role locked to DOCTOR */}
               <div>
                 <label className="block text-xs font-medium text-gray-600 mb-1">
                   Professional Role
@@ -988,7 +989,6 @@ export default function AdminDashboard() {
                 </p>
               </div>
 
-              {/* Specialty dropdown — doctor-only list */}
               <div>
                 <label className="block text-xs font-medium text-gray-600 mb-1">Specialty</label>
                 <select

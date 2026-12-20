@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo } from 'react';
-import { Loader2, Save, User, Phone, MapPin, Calendar, HeartPulse, Bell } from 'lucide-react';
+import { Loader2, Save, User, Phone, MapPin, Calendar, HeartPulse, Bell, Building2 } from 'lucide-react';
 import { toast } from 'sonner';
 import axiosClient from '../../api/axiosClient';
 import { NIGERIAN_STATES, getLgasForState } from '../../data/nigerianLgas';
@@ -25,9 +25,7 @@ function calculateAge(dob: string): number | null {
   const today = new Date();
   let age = today.getFullYear() - birth.getFullYear();
   const m = today.getMonth() - birth.getMonth();
-  if (m < 0 || (m === 0 && today.getDate() < birth.getDate())) {
-    age--;
-  }
+  if (m < 0 || (m === 0 && today.getDate() < birth.getDate())) age--;
   return age >= 0 && age <= 120 ? age : null;
 }
 
@@ -54,6 +52,10 @@ export default function PatientProfile() {
     dateOfBirth: cachedUser.dateOfBirth || onboarding.dateOfBirth || '',
     state: cachedUser.state || '',
     lga: cachedUser.lga || cachedUser.city || onboarding.location || '',
+    facilityId:
+      typeof cachedUser.facility === 'object' && cachedUser.facility?._id
+        ? cachedUser.facility._id
+        : cachedUser.facility || '',
     maternalStatus: cachedUser.maternalStatus || onboarding.maternalStatus || '',
     weeksPregnant:
       cachedUser.weeksPregnant !== undefined && cachedUser.weeksPregnant !== null
@@ -65,10 +67,12 @@ export default function PatientProfile() {
     healthTopics: (cachedUser.healthTopics || onboarding.healthTopics || []) as string[],
   });
 
+  const [facilities, setFacilities] = useState<{ _id: string; name: string; address?: string }[]>([]);
+  const [loadingFacilities, setLoadingFacilities] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
 
-  // Hydrate from backend /auth/me on mount so profile is always fresh
+  // Hydrate from backend on mount
   useEffect(() => {
     axiosClient
       .get('/auth/me')
@@ -83,6 +87,10 @@ export default function PatientProfile() {
           dateOfBirth: user.dateOfBirth || prev.dateOfBirth,
           state: user.state || prev.state,
           lga: user.city || prev.lga,
+          facilityId:
+            typeof user.facility === 'object' && user.facility?._id
+              ? user.facility._id
+              : user.facility || prev.facilityId,
           maternalStatus: user.maternalStatus || prev.maternalStatus,
           weeksPregnant:
             user.weeksPregnant !== undefined && user.weeksPregnant !== null
@@ -92,11 +100,40 @@ export default function PatientProfile() {
           healthTopics: user.healthTopics?.length ? user.healthTopics : prev.healthTopics,
         }));
       })
-      .catch(() => {
-        // fallback to cached values
-      })
+      .catch(() => {})
       .finally(() => setIsLoading(false));
   }, []);
+
+  // Fetch facilities when state/LGA changes
+  useEffect(() => {
+    if (!formData.lga && !formData.state) {
+      setFacilities([]);
+      return;
+    }
+    let cancelled = false;
+    setLoadingFacilities(true);
+    axiosClient
+      .get('/facilities', {
+        params: {
+          ...(formData.lga ? { city: formData.lga } : {}),
+          ...(formData.state ? { state: formData.state } : {}),
+        },
+      })
+      .then((res) => {
+        if (cancelled) return;
+        const list = res.data?.facilities || res.data?.data || [];
+        setFacilities(Array.isArray(list) ? list : []);
+      })
+      .catch(() => {
+        if (!cancelled) setFacilities([]);
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingFacilities(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [formData.state, formData.lga]);
 
   const calculatedAge = useMemo(() => calculateAge(formData.dateOfBirth), [formData.dateOfBirth]);
   const lgas = getLgasForState(formData.state);
@@ -108,8 +145,8 @@ export default function PatientProfile() {
     setFormData((prev) => ({
       ...prev,
       [name]: value,
-      // If state changes, reset LGA so stale LGA doesn't persist
-      ...(name === 'state' ? { lga: '' } : {}),
+      ...(name === 'state' ? { lga: '', facilityId: '' } : {}),
+      ...(name === 'lga' ? { facilityId: '' } : {}),
     }));
   };
 
@@ -131,13 +168,14 @@ export default function PatientProfile() {
 
     setIsSaving(true);
     try {
-      const payload = {
+      const payload: any = {
         fullName: formData.fullName.trim(),
         phone: formData.phone.trim() || undefined,
         dateOfBirth: formData.dateOfBirth || undefined,
         age: calculatedAge ?? undefined,
         state: formData.state || undefined,
-        city: formData.lga || undefined, // Backend stores LGA in `city`
+        city: formData.lga || undefined,
+        facilityId: formData.facilityId || '',
         maternalStatus: formData.maternalStatus || undefined,
         weeksPregnant: formData.weeksPregnant ? Number(formData.weeksPregnant) : undefined,
         preferredChannel: formData.preferredChannel || undefined,
@@ -147,11 +185,8 @@ export default function PatientProfile() {
       const res = await axiosClient.patch('/auth/profile', payload);
       const updatedUser = res.data?.user;
 
-      // Merge into localStorage
       const nextUser = { ...cachedUser, ...(updatedUser || payload) };
       localStorage.setItem('mamacare_user', JSON.stringify(nextUser));
-
-      // Keep onboarding cache in sync
       localStorage.setItem(
         'mamacare_onboarding_data',
         JSON.stringify({
@@ -167,30 +202,6 @@ export default function PatientProfile() {
           healthTopics: payload.healthTopics,
         })
       );
-
-      // Update health records baseline if it exists
-      try {
-        const rawRecords = JSON.parse(localStorage.getItem('mamacare_health_records') || '[]');
-        if (Array.isArray(rawRecords) && rawRecords.some((r: any) => r.source === 'ONBOARDING')) {
-          const updatedRecords = rawRecords.map((r: any) =>
-            r.source === 'ONBOARDING'
-              ? {
-                  ...r,
-                  gestationalAge: payload.weeksPregnant
-                    ? `${payload.weeksPregnant} weeks`
-                    : r.gestationalAge,
-                  onboardingDetails: {
-                    ...(r.onboardingDetails || {}),
-                    ...payload,
-                  },
-                }
-              : r
-          );
-          localStorage.setItem('mamacare_health_records', JSON.stringify(updatedRecords));
-        }
-      } catch {
-        // ignore
-      }
 
       window.dispatchEvent(new CustomEvent('mamacare:user-updated'));
       toast.success('Profile updated successfully.');
@@ -218,7 +229,7 @@ export default function PatientProfile() {
       <div>
         <h1 className="text-2xl font-bold text-[#004D40]">My Profile</h1>
         <p className="text-sm text-gray-500 mt-1">
-          Update your personal, maternal, and communication preferences.
+          Update your personal, maternal, facility, and communication preferences.
         </p>
       </div>
 
@@ -246,10 +257,7 @@ export default function PatientProfile() {
             <div>
               <label className={labelClass}>Phone Number</label>
               <div className="relative">
-                <Phone
-                  size={16}
-                  className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"
-                />
+                <Phone size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
                 <input
                   type="tel"
                   name="phone"
@@ -294,9 +302,7 @@ export default function PatientProfile() {
               >
                 <option value="">Select state...</option>
                 {NIGERIAN_STATES.map((s) => (
-                  <option key={s} value={s}>
-                    {s}
-                  </option>
+                  <option key={s} value={s}>{s}</option>
                 ))}
               </select>
             </div>
@@ -319,13 +325,46 @@ export default function PatientProfile() {
                     {formData.state ? 'Select LGA...' : 'Select state first...'}
                   </option>
                   {lgas.map((lga) => (
-                    <option key={lga} value={lga}>
-                      {lga}
-                    </option>
+                    <option key={lga} value={lga}>{lga}</option>
                   ))}
                 </select>
               </div>
             </div>
+          </div>
+        </div>
+
+        {/* Facility Assignment — Editable by Patient */}
+        <div className="bg-white rounded-2xl border border-[#E6F4F1] p-6 space-y-4">
+          <div className="flex items-center gap-2 mb-1">
+            <Building2 className="text-[#00765d]" size={18} />
+            <h2 className="text-base font-semibold text-[#004D40]">Assigned Healthcare Facility</h2>
+          </div>
+
+          <div>
+            <label className={labelClass}>Healthcare Facility</label>
+            <select
+              name="facilityId"
+              value={formData.facilityId}
+              onChange={handleChange}
+              disabled={loadingFacilities}
+              className={inputClass}
+            >
+              <option value="">
+                {loadingFacilities
+                  ? 'Loading facilities...'
+                  : facilities.length === 0
+                    ? 'No facilities found for your location'
+                    : 'Select facility...'}
+              </option>
+              {facilities.map((f) => (
+                <option key={f._id} value={f._id}>
+                  {f.name}{f.address ? ` — ${f.address}` : ''}
+                </option>
+              ))}
+            </select>
+            <p className="text-xs text-gray-400 mt-1.5">
+              This facility was auto-assigned during sign-up. You can change it here or an admin can reassign it.
+            </p>
           </div>
         </div>
 
@@ -347,9 +386,7 @@ export default function PatientProfile() {
               >
                 <option value="">Select status...</option>
                 {MATERNAL_STATUSES.map((s) => (
-                  <option key={s} value={s}>
-                    {s}
-                  </option>
+                  <option key={s} value={s}>{s}</option>
                 ))}
               </select>
             </div>
@@ -383,9 +420,7 @@ export default function PatientProfile() {
           </div>
 
           <div>
-            <label className={labelClass}>
-              How would you like to receive health updates?
-            </label>
+            <label className={labelClass}>How would you like to receive health updates?</label>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
               {COMM_CHANNELS.map((channel) => (
                 <label
@@ -407,9 +442,7 @@ export default function PatientProfile() {
           </div>
 
           <div>
-            <label className={labelClass}>
-              What information would you like to receive?
-            </label>
+            <label className={labelClass}>What information would you like to receive?</label>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               {HEALTH_TOPICS.map((topic) => (
                 <label
@@ -429,7 +462,7 @@ export default function PatientProfile() {
           </div>
         </div>
 
-        {/* Save Button */}
+        {/* Save */}
         <div className="flex justify-end">
           <button
             type="submit"
