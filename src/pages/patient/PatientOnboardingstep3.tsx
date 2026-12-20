@@ -50,7 +50,6 @@ export default function PatientOnboardingStep3() {
     try {
       localStorage.setItem('mamacare_onboarding_step3', JSON.stringify(formData));
 
-      // Combine all steps into one object
       const step1 = (() => {
         try {
           return JSON.parse(localStorage.getItem('mamacare_onboarding_step1') || '{}');
@@ -58,6 +57,7 @@ export default function PatientOnboardingStep3() {
           return {};
         }
       })();
+
       const step2 = (() => {
         try {
           return JSON.parse(localStorage.getItem('mamacare_onboarding_step2') || '{}');
@@ -78,7 +78,7 @@ export default function PatientOnboardingStep3() {
 
       localStorage.setItem('mamacare_onboarding_data', JSON.stringify(fullOnboardingProfile));
 
-      // Save initial health record baseline (doctor will add clinical vitals later)
+      // Save baseline record to local Health Records cache (clinical vitals stay null until doctor attends)
       const existingRecords = (() => {
         try {
           const raw = JSON.parse(localStorage.getItem('mamacare_health_records') || '[]');
@@ -93,14 +93,15 @@ export default function PatientOnboardingStep3() {
         source: 'ONBOARDING',
         date: new Date().toISOString(),
         recordedBy: 'Patient Onboarding',
-        // Clinical vitals remain null until doctor attends an appointment
         gestationalAge: step2.weeksPregnant ? `${step2.weeksPregnant} weeks` : 'Not yet recorded',
         bloodPressure: null,
         weight: null,
         temperature: null,
-        notes: 'Onboarding health details recorded. Clinical vitals will be updated after your doctor attends to you at an appointment.',
+        notes:
+          'Onboarding health details recorded. Clinical vitals will be updated after your doctor attends to you at an appointment.',
         onboardingDetails: {
           fullName: step1.fullName,
+          dateOfBirth: step1.dateOfBirth,
           age: step1.age,
           phone: step1.phone,
           location: step1.location,
@@ -114,25 +115,29 @@ export default function PatientOnboardingStep3() {
         },
       };
 
-      // Replace prior onboarding baseline if exists, otherwise append
       const filtered = existingRecords.filter((r: any) => r.source !== 'ONBOARDING');
       localStorage.setItem('mamacare_health_records', JSON.stringify([baselineRecord, ...filtered]));
 
-      // Sync to backend profile
+      // Sync full onboarding profile to backend
       const res = await axiosClient
         .patch('/auth/profile', {
+          fullName: step1.fullName || undefined,
+          dateOfBirth: step1.dateOfBirth || undefined,
+          age: step1.age ?? undefined,
+          phone: step1.phone || undefined,
+          city: step1.location || undefined,
+          maternalStatus: step2.maternalStatus || undefined,
+          weeksPregnant: step2.weeksPregnant ?? undefined,
+          hasPriorBirth: step2.hasPriorBirth ?? undefined,
+          lastBirthDate: step2.lastBirthDate || undefined,
+          firstVisit: step2.firstVisit || undefined,
           preferredChannel: formData.preferredChannel,
           healthTopics: formData.topics,
           onboardingComplete: true,
-          age: step1.age ?? undefined,
-          maternalStatus: step2.maternalStatus || undefined,
-          city: step1.location || undefined,
-          phone: step1.phone || undefined,
-          fullName: step1.fullName || undefined,
         })
         .catch(() => null);
 
-      // Update cached user so ProtectedRoute/LoginPage allow dashboard access
+      // Update cached user so dashboard immediately hides the "finish setup" prompt
       const cachedUser = (() => {
         try {
           return JSON.parse(localStorage.getItem('mamacare_user') || '{}');

@@ -4,6 +4,7 @@ import axiosClient from '../../api/axiosClient';
 
 type OnboardingData = {
   fullName?: string;
+  dateOfBirth?: string;
   age?: number | string;
   phone?: string;
   location?: string;
@@ -27,7 +28,6 @@ type MaternalRecord = {
   temperature?: string;
   notes?: string;
   doctor?: { fullName?: string };
-  source?: string;
 };
 
 export default function HealthRecords() {
@@ -36,7 +36,6 @@ export default function HealthRecords() {
   const [onboarding, setOnboarding] = useState<OnboardingData>({});
 
   useEffect(() => {
-    // Load onboarding baseline from localStorage
     try {
       const raw = localStorage.getItem('mamacare_onboarding_data');
       if (raw) setOnboarding(JSON.parse(raw));
@@ -44,7 +43,6 @@ export default function HealthRecords() {
       // ignore
     }
 
-    // Fetch clinical records from backend
     axiosClient
       .get('/maternal-records/my-records')
       .then((res) => {
@@ -84,6 +82,18 @@ export default function HealthRecords() {
           <div className="bg-[#E6F4F1] rounded-xl p-3">
             <p className="text-xs text-gray-500">Full Name</p>
             <p className="font-semibold text-[#004D40]">{onboarding.fullName || '—'}</p>
+          </div>
+          <div className="bg-[#E6F4F1] rounded-xl p-3">
+            <p className="text-xs text-gray-500">Date of Birth</p>
+            <p className="font-semibold text-[#004D40]">
+              {onboarding.dateOfBirth
+                ? new Date(onboarding.dateOfBirth).toLocaleDateString('en-GB', {
+                    day: 'numeric',
+                    month: 'short',
+                    year: 'numeric',
+                  })
+                : '—'}
+            </p>
           </div>
           <div className="bg-[#E6F4F1] rounded-xl p-3">
             <p className="text-xs text-gray-500">Age</p>

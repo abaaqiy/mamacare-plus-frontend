@@ -1,9 +1,22 @@
-import { useState } from 'react';
+import { useState, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 import logo from '../../assets/mamacare-logo.png';
 import axiosClient from '../../api/axiosClient';
+
+function calculateAge(dob: string): number | null {
+  if (!dob) return null;
+  const birth = new Date(dob);
+  if (isNaN(birth.getTime())) return null;
+  const today = new Date();
+  let age = today.getFullYear() - birth.getFullYear();
+  const m = today.getMonth() - birth.getMonth();
+  if (m < 0 || (m === 0 && today.getDate() < birth.getDate())) {
+    age--;
+  }
+  return age >= 0 && age <= 120 ? age : null;
+}
 
 export default function PatientOnboarding() {
   const navigate = useNavigate();
@@ -19,10 +32,12 @@ export default function PatientOnboarding() {
 
   const [formData, setFormData] = useState({
     fullName: savedStep1.fullName || '',
-    age: savedStep1.age || '',
+    dateOfBirth: savedStep1.dateOfBirth || '',
     phone: savedStep1.phone || '',
     location: savedStep1.location || '',
   });
+
+  const calculatedAge = useMemo(() => calculateAge(formData.dateOfBirth), [formData.dateOfBirth]);
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     setFormData({ ...formData, [e.target.name]: e.target.value });
@@ -31,13 +46,16 @@ export default function PatientOnboarding() {
   const handleNext = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!formData.fullName.trim()) return toast.error('Please enter your full name.');
+    if (!formData.dateOfBirth) return toast.error('Please enter your date of birth.');
+    if (calculatedAge === null) return toast.error('Please enter a valid date of birth.');
     if (!formData.phone.trim()) return toast.error('Please enter your phone number.');
 
     setIsSubmitting(true);
     try {
       const cleaned = {
         fullName: formData.fullName.trim(),
-        age: formData.age ? Number(formData.age) : null,
+        dateOfBirth: formData.dateOfBirth,
+        age: calculatedAge,
         phone: formData.phone.trim(),
         location: formData.location.trim(),
       };
@@ -48,7 +66,8 @@ export default function PatientOnboarding() {
       await axiosClient
         .patch('/auth/profile', {
           fullName: cleaned.fullName,
-          age: cleaned.age ?? undefined,
+          dateOfBirth: cleaned.dateOfBirth,
+          age: cleaned.age,
           phone: cleaned.phone,
           city: cleaned.location || undefined,
         })
@@ -62,6 +81,8 @@ export default function PatientOnboarding() {
 
   const inputClass =
     'w-full px-3.5 py-2.5 bg-white border border-gray-200 rounded-lg text-sm text-gray-800 focus:outline-none focus:ring-2 focus:ring-[#007A70]/25 focus:border-[#007A70] transition-all';
+
+  const maxDob = new Date().toISOString().split('T')[0];
 
   return (
     <div className="min-h-screen bg-[#F0F8F6] flex items-center justify-center p-4 sm:p-6 lg:p-8">
@@ -108,17 +129,23 @@ export default function PatientOnboarding() {
                 </div>
 
                 <div>
-                  <label className="block text-sm font-semibold text-gray-800 mb-1.5">Age</label>
+                  <label className="block text-sm font-semibold text-gray-800 mb-1.5">
+                    Date of birth
+                  </label>
                   <input
-                    name="age"
-                    value={formData.age}
+                    name="dateOfBirth"
+                    value={formData.dateOfBirth}
                     onChange={handleChange}
-                    type="number"
-                    min={12}
-                    max={60}
+                    type="date"
+                    max={maxDob}
                     className={inputClass}
-                    placeholder="Enter your age"
+                    required
                   />
+                  {calculatedAge !== null && (
+                    <p className="text-xs text-[#00765d] font-medium mt-1.5">
+                      Age: {calculatedAge} {calculatedAge === 1 ? 'year' : 'years'}
+                    </p>
+                  )}
                 </div>
 
                 <div>

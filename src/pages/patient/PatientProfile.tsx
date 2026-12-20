@@ -1,289 +1,453 @@
-import { useState, useEffect } from 'react';
-import { User, Mail, Phone, MapPin, Building2, Save, Loader2, ShieldCheck } from 'lucide-react';
+import { useState, useEffect, useMemo } from 'react';
+import { Loader2, Save, User, Phone, MapPin, Calendar, HeartPulse, Bell } from 'lucide-react';
 import { toast } from 'sonner';
 import axiosClient from '../../api/axiosClient';
+import { NIGERIAN_STATES, getLgasForState } from '../../data/nigerianLgas';
 
-const NIGERIAN_STATES = [
-  'Abia', 'Adamawa', 'Akwa Ibom', 'Anambra', 'Bauchi', 'Bayelsa', 'Benue',
-  'Borno', 'Cross River', 'Delta', 'Ebonyi', 'Edo', 'Ekiti', 'Enugu',
-  'FCT - Abuja', 'Gombe', 'Imo', 'Jigawa', 'Kaduna', 'Kano', 'Katsina',
-  'Kebbi', 'Kogi', 'Kwara', 'Lagos', 'Nasarawa', 'Niger', 'Ogun', 'Ondo',
-  'Osun', 'Oyo', 'Plateau', 'Rivers', 'Sokoto', 'Taraba', 'Yobe', 'Zamfara',
+const COMM_CHANNELS = ['SMS', 'Email', 'WhatsApp', 'Phone call'];
+const HEALTH_TOPICS = [
+  'Pregnancy health tips',
+  'Antenatal care',
+  'Nutrition and wellness',
+  'Breastfeeding guidance',
+];
+const MATERNAL_STATUSES = [
+  'Currently Pregnant',
+  'Recently given birth',
+  'Currently Breastfeeding',
+  'Pregnant and Breastfeeding',
 ];
 
+function calculateAge(dob: string): number | null {
+  if (!dob) return null;
+  const birth = new Date(dob);
+  if (isNaN(birth.getTime())) return null;
+  const today = new Date();
+  let age = today.getFullYear() - birth.getFullYear();
+  const m = today.getMonth() - birth.getMonth();
+  if (m < 0 || (m === 0 && today.getDate() < birth.getDate())) {
+    age--;
+  }
+  return age >= 0 && age <= 120 ? age : null;
+}
+
 export default function PatientProfile() {
-  const [isLoading, setIsLoading] = useState(true);
-  const [isSaving, setIsSaving] = useState(false);
-  const [isFetchingFacilities, setIsFetchingFacilities] = useState(false);
+  const cachedUser = (() => {
+    try {
+      return JSON.parse(localStorage.getItem('mamacare_user') || '{}');
+    } catch {
+      return {};
+    }
+  })();
+
+  const onboarding = (() => {
+    try {
+      return JSON.parse(localStorage.getItem('mamacare_onboarding_data') || '{}');
+    } catch {
+      return {};
+    }
+  })();
 
   const [formData, setFormData] = useState({
-    fullName: '', email: '', phone: '', state: '', city: '',
-    facilityId: '', facilityName: '',
+    fullName: cachedUser.fullName || onboarding.fullName || '',
+    phone: cachedUser.phone || onboarding.phone || '',
+    dateOfBirth: cachedUser.dateOfBirth || onboarding.dateOfBirth || '',
+    state: cachedUser.state || '',
+    lga: cachedUser.lga || cachedUser.city || onboarding.location || '',
+    maternalStatus: cachedUser.maternalStatus || onboarding.maternalStatus || '',
+    weeksPregnant:
+      cachedUser.weeksPregnant !== undefined && cachedUser.weeksPregnant !== null
+        ? String(cachedUser.weeksPregnant)
+        : onboarding.weeksPregnant
+          ? String(onboarding.weeksPregnant)
+          : '',
+    preferredChannel: cachedUser.preferredChannel || onboarding.preferredChannel || '',
+    healthTopics: (cachedUser.healthTopics || onboarding.healthTopics || []) as string[],
   });
-  const [facilities, setFacilities] = useState<any[]>([]);
-  const [originalFacilityId, setOriginalFacilityId] = useState<string>('');
 
+  const [isLoading, setIsLoading] = useState(true);
+  const [isSaving, setIsSaving] = useState(false);
+
+  // Hydrate from backend /auth/me on mount so profile is always fresh
   useEffect(() => {
-    const fetchProfile = async () => {
-      try {
-        const res = await axiosClient.get('/auth/me');
-        const user = res.data.user;
-        let facilityId = '';
-        let facilityName = '';
-        if (user.facility) {
-          if (typeof user.facility === 'string') {
-            facilityId = user.facility;
-            try {
-              const facRes = await axiosClient.get(`/facilities/${user.facility}`);
-              facilityName = facRes.data.facility?.name || '';
-            } catch {}
-          } else {
-            facilityId = user.facility._id || '';
-            facilityName = user.facility.name || '';
-          }
-        }
-        setOriginalFacilityId(facilityId);
-        setFormData({
-          fullName: user.fullName || '',
-          email: user.email || '',
-          phone: user.phone || '',
-          state: user.state || '',
-          city: user.city || '',
-          facilityId,
-          facilityName,
-        });
-      } catch {
-        toast.error('Failed to load profile');
-      } finally {
-        setIsLoading(false);
-      }
-    };
-    fetchProfile();
-  }, []);
-
-  useEffect(() => {
-    if (!formData.state) { setFacilities([]); return; }
-    const fetchFacilities = async () => {
-      setIsFetchingFacilities(true);
-      try {
-        const params = new URLSearchParams();
-        params.set('state', formData.state);
-        if (formData.city.trim()) params.set('city', formData.city.trim());
-        const res = await axiosClient.get(`/facilities?${params.toString()}`);
-        setFacilities(res.data.facilities || []);
-      } catch {
-        setFacilities([]);
-      } finally {
-        setIsFetchingFacilities(false);
-      }
-    };
-    fetchFacilities();
-  }, [formData.state, formData.city]);
-
-  const handleSave = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setIsSaving(true);
-    try {
-      const payload: any = {
-        fullName: formData.fullName,
-        phone: formData.phone,
-        state: formData.state,
-        city: formData.city,
-      };
-      if (formData.facilityId !== originalFacilityId) payload.facilityId = formData.facilityId;
-
-      const res = await axiosClient.patch('/auth/profile', payload);
-
-      const userString = localStorage.getItem('mamacare_user');
-      if (userString) {
-        const user = JSON.parse(userString);
-        user.fullName = formData.fullName;
-        user.phone = formData.phone;
-        user.state = formData.state;
-        user.city = formData.city;
-        if (res.data.user?.facility) user.facility = res.data.user.facility;
+    axiosClient
+      .get('/auth/me')
+      .then((res) => {
+        const user = res.data?.user;
+        if (!user) return;
         localStorage.setItem('mamacare_user', JSON.stringify(user));
-      }
-
-      window.dispatchEvent(new CustomEvent('mamacare:user-updated', {
-        detail: {
-          fullName: formData.fullName, phone: formData.phone,
-          state: formData.state, city: formData.city,
-          facility: res.data.user?.facility,
-        },
-      }));
-
-      setOriginalFacilityId(formData.facilityId);
-      if (res.data.user?.facility && typeof res.data.user.facility === 'object') {
         setFormData((prev) => ({
           ...prev,
-          facilityName: res.data.user.facility.name || prev.facilityName,
+          fullName: user.fullName || prev.fullName,
+          phone: user.phone || prev.phone,
+          dateOfBirth: user.dateOfBirth || prev.dateOfBirth,
+          state: user.state || prev.state,
+          lga: user.city || prev.lga,
+          maternalStatus: user.maternalStatus || prev.maternalStatus,
+          weeksPregnant:
+            user.weeksPregnant !== undefined && user.weeksPregnant !== null
+              ? String(user.weeksPregnant)
+              : prev.weeksPregnant,
+          preferredChannel: user.preferredChannel || prev.preferredChannel,
+          healthTopics: user.healthTopics?.length ? user.healthTopics : prev.healthTopics,
         }));
+      })
+      .catch(() => {
+        // fallback to cached values
+      })
+      .finally(() => setIsLoading(false));
+  }, []);
+
+  const calculatedAge = useMemo(() => calculateAge(formData.dateOfBirth), [formData.dateOfBirth]);
+  const lgas = getLgasForState(formData.state);
+
+  const handleChange = (
+    e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>
+  ) => {
+    const { name, value } = e.target;
+    setFormData((prev) => ({
+      ...prev,
+      [name]: value,
+      // If state changes, reset LGA so stale LGA doesn't persist
+      ...(name === 'state' ? { lga: '' } : {}),
+    }));
+  };
+
+  const toggleTopic = (topic: string) => {
+    setFormData((prev) => ({
+      ...prev,
+      healthTopics: prev.healthTopics.includes(topic)
+        ? prev.healthTopics.filter((t) => t !== topic)
+        : [...prev.healthTopics, topic],
+    }));
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!formData.fullName.trim()) return toast.error('Full name is required.');
+    if (formData.dateOfBirth && calculatedAge === null) {
+      return toast.error('Please enter a valid date of birth.');
+    }
+
+    setIsSaving(true);
+    try {
+      const payload = {
+        fullName: formData.fullName.trim(),
+        phone: formData.phone.trim() || undefined,
+        dateOfBirth: formData.dateOfBirth || undefined,
+        age: calculatedAge ?? undefined,
+        state: formData.state || undefined,
+        city: formData.lga || undefined, // Backend stores LGA in `city`
+        maternalStatus: formData.maternalStatus || undefined,
+        weeksPregnant: formData.weeksPregnant ? Number(formData.weeksPregnant) : undefined,
+        preferredChannel: formData.preferredChannel || undefined,
+        healthTopics: formData.healthTopics,
+      };
+
+      const res = await axiosClient.patch('/auth/profile', payload);
+      const updatedUser = res.data?.user;
+
+      // Merge into localStorage
+      const nextUser = { ...cachedUser, ...(updatedUser || payload) };
+      localStorage.setItem('mamacare_user', JSON.stringify(nextUser));
+
+      // Keep onboarding cache in sync
+      localStorage.setItem(
+        'mamacare_onboarding_data',
+        JSON.stringify({
+          ...onboarding,
+          fullName: payload.fullName,
+          phone: payload.phone,
+          dateOfBirth: payload.dateOfBirth,
+          age: payload.age,
+          location: payload.city,
+          maternalStatus: payload.maternalStatus,
+          weeksPregnant: payload.weeksPregnant,
+          preferredChannel: payload.preferredChannel,
+          healthTopics: payload.healthTopics,
+        })
+      );
+
+      // Update health records baseline if it exists
+      try {
+        const rawRecords = JSON.parse(localStorage.getItem('mamacare_health_records') || '[]');
+        if (Array.isArray(rawRecords) && rawRecords.some((r: any) => r.source === 'ONBOARDING')) {
+          const updatedRecords = rawRecords.map((r: any) =>
+            r.source === 'ONBOARDING'
+              ? {
+                  ...r,
+                  gestationalAge: payload.weeksPregnant
+                    ? `${payload.weeksPregnant} weeks`
+                    : r.gestationalAge,
+                  onboardingDetails: {
+                    ...(r.onboardingDetails || {}),
+                    ...payload,
+                  },
+                }
+              : r
+          );
+          localStorage.setItem('mamacare_health_records', JSON.stringify(updatedRecords));
+        }
+      } catch {
+        // ignore
       }
 
-      toast.success(payload.facilityId !== undefined
-        ? 'Profile updated — your facility has been changed.'
-        : 'Profile updated successfully!');
-    } catch (error: any) {
-      toast.error(error.response?.data?.message || 'Failed to update profile');
+      window.dispatchEvent(new CustomEvent('mamacare:user-updated'));
+      toast.success('Profile updated successfully.');
+    } catch (err: any) {
+      toast.error(err.response?.data?.message || 'Unable to update profile.');
     } finally {
       setIsSaving(false);
     }
   };
 
+  const inputClass =
+    'w-full px-3.5 py-2.5 bg-white border border-gray-200 rounded-lg text-sm text-gray-800 focus:outline-none focus:ring-2 focus:ring-[#00765d]/25 focus:border-[#00765d] transition-all disabled:bg-gray-50 disabled:text-gray-400';
+  const labelClass = 'block text-sm font-semibold text-gray-800 mb-1.5';
+
   if (isLoading) {
     return (
-      <div className="max-w-[1100px] mx-auto p-12 flex justify-center">
-        <Loader2 className="animate-spin text-[#00765d]" size={32} />
+      <div className="max-w-[900px] mx-auto px-4 sm:px-6 py-10 flex items-center justify-center text-gray-500 gap-2">
+        <Loader2 className="animate-spin" size={18} /> Loading your profile...
       </div>
     );
   }
 
   return (
-    <div className="max-w-[1100px] mx-auto space-y-6">
+    <div className="max-w-[900px] mx-auto px-4 sm:px-6 py-6 space-y-6">
       <div>
-        <h1 className="text-xl md:text-2xl font-bold text-gray-900">My profile</h1>
-        <p className="text-sm text-gray-500 mt-1">Manage your personal information.</p>
+        <h1 className="text-2xl font-bold text-[#004D40]">My Profile</h1>
+        <p className="text-sm text-gray-500 mt-1">
+          Update your personal, maternal, and communication preferences.
+        </p>
       </div>
 
-      <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
-        {/* Identity banner — matches dashboard's light teal */}
-        <div className="bg-[#E6F4F1] p-6 md:p-8 flex items-center gap-4 md:gap-6">
-          <div className="w-16 h-16 md:w-20 md:h-20 bg-[#00765d] rounded-full flex items-center justify-center text-white text-2xl md:text-3xl font-bold shrink-0">
-            {formData.fullName.charAt(0).toUpperCase() || 'P'}
+      <form onSubmit={handleSubmit} className="space-y-6">
+        {/* Personal Information */}
+        <div className="bg-white rounded-2xl border border-[#E6F4F1] p-6 space-y-4">
+          <div className="flex items-center gap-2 mb-1">
+            <User className="text-[#00765d]" size={18} />
+            <h2 className="text-base font-semibold text-[#004D40]">Personal Information</h2>
           </div>
-          <div className="min-w-0">
-            <h2 className="text-lg md:text-2xl font-bold text-gray-900 truncate">
-              {formData.fullName}
-            </h2>
-            <p className="text-xs md:text-sm text-[#00765d] flex items-center gap-1.5 mt-1 font-medium">
-              <ShieldCheck size={14} /> Patient account
-            </p>
-          </div>
-        </div>
 
-        <form onSubmit={handleSave} className="p-4 md:p-8 space-y-4 md:space-y-6">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 md:gap-6">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="block text-sm font-semibold text-gray-700 mb-1.5 flex items-center gap-2">
-                <User size={14} className="text-gray-400" /> Full name
-              </label>
+              <label className={labelClass}>Full Name</label>
               <input
                 type="text"
+                name="fullName"
                 value={formData.fullName}
-                onChange={(e) => setFormData({ ...formData, fullName: e.target.value })}
-                className="w-full px-4 py-2.5 bg-white border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#00765d]/25 focus:border-[#00765d]"
+                onChange={handleChange}
+                className={inputClass}
                 required
               />
             </div>
 
             <div>
-              <label className="block text-sm font-semibold text-gray-700 mb-1.5 flex items-center gap-2">
-                <Phone size={14} className="text-gray-400" /> Phone number
-              </label>
-              <input
-                type="text"
-                value={formData.phone}
-                onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
-                className="w-full px-4 py-2.5 bg-white border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#00765d]/25 focus:border-[#00765d]"
-                required
-              />
+              <label className={labelClass}>Phone Number</label>
+              <div className="relative">
+                <Phone
+                  size={16}
+                  className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"
+                />
+                <input
+                  type="tel"
+                  name="phone"
+                  value={formData.phone}
+                  onChange={handleChange}
+                  className={`${inputClass} pl-9`}
+                  placeholder="08012345678"
+                />
+              </div>
             </div>
 
             <div>
-              <label className="block text-sm font-semibold text-gray-700 mb-1.5 flex items-center gap-2">
-                <Mail size={14} className="text-gray-400" /> Email address
-              </label>
-              <input
-                type="email"
-                value={formData.email}
-                disabled
-                className="w-full px-4 py-2.5 bg-gray-100 border border-gray-200 rounded-lg text-sm text-gray-500 cursor-not-allowed"
-              />
-              <p className="text-xs text-gray-400 mt-1">Contact support to change your email.</p>
+              <label className={labelClass}>Date of Birth</label>
+              <div className="relative">
+                <Calendar
+                  size={16}
+                  className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none"
+                />
+                <input
+                  type="date"
+                  name="dateOfBirth"
+                  value={formData.dateOfBirth}
+                  max={new Date().toISOString().split('T')[0]}
+                  onChange={handleChange}
+                  className={`${inputClass} pl-9`}
+                />
+              </div>
+              {calculatedAge !== null && (
+                <p className="text-xs text-[#00765d] font-medium mt-1.5">
+                  Calculated Age: {calculatedAge} {calculatedAge === 1 ? 'year' : 'years'}
+                </p>
+              )}
             </div>
 
             <div>
-              <label className="block text-sm font-semibold text-gray-700 mb-1.5 flex items-center gap-2">
-                <MapPin size={14} className="text-gray-400" /> State
-              </label>
+              <label className={labelClass}>State</label>
               <select
+                name="state"
                 value={formData.state}
-                onChange={(e) => setFormData({ ...formData, state: e.target.value })}
-                className="w-full px-4 py-2.5 bg-white border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#00765d]/25 focus:border-[#00765d]"
-                required
+                onChange={handleChange}
+                className={inputClass}
               >
                 <option value="">Select state...</option>
                 {NIGERIAN_STATES.map((s) => (
-                  <option key={s} value={s}>{s}</option>
+                  <option key={s} value={s}>
+                    {s}
+                  </option>
                 ))}
               </select>
             </div>
 
             <div>
-              <label className="block text-sm font-semibold text-gray-700 mb-1.5 flex items-center gap-2">
-                <MapPin size={14} className="text-gray-400" /> City
-              </label>
-              <input
-                type="text"
-                value={formData.city}
-                onChange={(e) => setFormData({ ...formData, city: e.target.value })}
-                className="w-full px-4 py-2.5 bg-white border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#00765d]/25 focus:border-[#00765d]"
-                placeholder="e.g. Ikeja"
-                required
-              />
-              <p className="text-xs text-gray-400 mt-1">
-                Used to show nearby facilities when booking.
-              </p>
+              <label className={labelClass}>LGA</label>
+              <div className="relative">
+                <MapPin
+                  size={16}
+                  className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none"
+                />
+                <select
+                  name="lga"
+                  value={formData.lga}
+                  onChange={handleChange}
+                  className={`${inputClass} pl-9`}
+                  disabled={!formData.state}
+                >
+                  <option value="">
+                    {formData.state ? 'Select LGA...' : 'Select state first...'}
+                  </option>
+                  {lgas.map((lga) => (
+                    <option key={lga} value={lga}>
+                      {lga}
+                    </option>
+                  ))}
+                </select>
+              </div>
             </div>
+          </div>
+        </div>
 
-            <div className="md:col-span-2">
-              <label className="block text-sm font-semibold text-gray-700 mb-1.5 flex items-center gap-2">
-                <Building2 size={14} className="text-gray-400" /> Assigned facility
-              </label>
+        {/* Maternal Health */}
+        <div className="bg-white rounded-2xl border border-[#E6F4F1] p-6 space-y-4">
+          <div className="flex items-center gap-2 mb-1">
+            <HeartPulse className="text-[#00765d]" size={18} />
+            <h2 className="text-base font-semibold text-[#004D40]">Maternal Health</h2>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label className={labelClass}>Current Maternal Status</label>
               <select
-                value={formData.facilityId}
-                onChange={(e) => setFormData({ ...formData, facilityId: e.target.value })}
-                className="w-full px-4 py-2.5 bg-white border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#00765d]/25 focus:border-[#00765d]"
-                disabled={!formData.state || isFetchingFacilities}
+                name="maternalStatus"
+                value={formData.maternalStatus}
+                onChange={handleChange}
+                className={inputClass}
               >
-                <option value="">
-                  {!formData.state
-                    ? 'Select a state first...'
-                    : isFetchingFacilities
-                    ? 'Loading facilities...'
-                    : facilities.length === 0
-                    ? 'No facilities in this location'
-                    : 'No facility assigned'}
-                </option>
-                {facilities.map((f: any) => (
-                  <option key={f._id} value={f._id}>
-                    {f.name}{f.address?.city ? ` — ${f.address.city}` : ''}
+                <option value="">Select status...</option>
+                {MATERNAL_STATUSES.map((s) => (
+                  <option key={s} value={s}>
+                    {s}
                   </option>
                 ))}
               </select>
-              <p className="text-xs text-gray-400 mt-1">
-                Changing this reassigns you to the selected facility. You can book appointments at any facility,
-                but your assigned facility is your primary clinic.
-              </p>
-              {formData.facilityId !== originalFacilityId && (
-                <p className="text-xs text-amber-600 mt-1">Facility will be changed when you save.</p>
-              )}
+            </div>
+
+            {(formData.maternalStatus === 'Currently Pregnant' ||
+              formData.maternalStatus === 'Pregnant and Breastfeeding') && (
+              <div>
+                <label className={labelClass}>Weeks Pregnant</label>
+                <input
+                  type="number"
+                  name="weeksPregnant"
+                  min={1}
+                  max={42}
+                  value={formData.weeksPregnant}
+                  onChange={handleChange}
+                  className={inputClass}
+                  placeholder="e.g. 24"
+                />
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Communication Preferences */}
+        <div className="bg-white rounded-2xl border border-[#E6F4F1] p-6 space-y-4">
+          <div className="flex items-center gap-2 mb-1">
+            <Bell className="text-[#00765d]" size={18} />
+            <h2 className="text-base font-semibold text-[#004D40]">
+              Health Updates & Preferences
+            </h2>
+          </div>
+
+          <div>
+            <label className={labelClass}>
+              How would you like to receive health updates?
+            </label>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              {COMM_CHANNELS.map((channel) => (
+                <label
+                  key={channel}
+                  className="flex items-center gap-2 text-sm text-gray-700 border border-gray-200 rounded-lg px-3 py-2 cursor-pointer hover:border-[#00765d] transition-all"
+                >
+                  <input
+                    type="radio"
+                    name="preferredChannel"
+                    value={channel}
+                    checked={formData.preferredChannel === channel}
+                    onChange={handleChange}
+                    className="accent-[#00765d]"
+                  />
+                  {channel}
+                </label>
+              ))}
             </div>
           </div>
 
-          <div className="flex justify-end pt-4 border-t border-gray-100">
-            <button
-              type="submit"
-              disabled={isSaving}
-              className="w-full md:w-auto bg-[#00765d] hover:bg-[#00654f] text-white px-6 md:px-8 py-2.5 md:py-3 rounded-lg text-sm font-semibold flex items-center justify-center gap-2 disabled:opacity-50 transition-colors"
-            >
-              {isSaving ? <Loader2 className="animate-spin" size={18} /> : <Save size={18} />}
-              Save changes
-            </button>
+          <div>
+            <label className={labelClass}>
+              What information would you like to receive?
+            </label>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              {HEALTH_TOPICS.map((topic) => (
+                <label
+                  key={topic}
+                  className="flex items-center gap-2 text-sm text-gray-700 border border-gray-200 rounded-lg px-3 py-2 cursor-pointer hover:border-[#00765d] transition-all"
+                >
+                  <input
+                    type="checkbox"
+                    checked={formData.healthTopics.includes(topic)}
+                    onChange={() => toggleTopic(topic)}
+                    className="w-4 h-4 accent-[#00765d]"
+                  />
+                  {topic}
+                </label>
+              ))}
+            </div>
           </div>
-        </form>
-      </div>
+        </div>
+
+        {/* Save Button */}
+        <div className="flex justify-end">
+          <button
+            type="submit"
+            disabled={isSaving}
+            className="bg-[#00765d] hover:bg-[#00614d] text-white text-sm font-semibold px-6 py-3 rounded-lg transition-all disabled:opacity-60 flex items-center gap-2"
+          >
+            {isSaving ? (
+              <>
+                <Loader2 className="animate-spin" size={16} /> Saving...
+              </>
+            ) : (
+              <>
+                <Save size={16} /> Save Changes
+              </>
+            )}
+          </button>
+        </div>
+      </form>
     </div>
   );
 }

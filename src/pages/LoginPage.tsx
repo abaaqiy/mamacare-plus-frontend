@@ -41,9 +41,7 @@ export default function LoginPage() {
       toast.success(`Welcome back, ${user.fullName.split(' ')[0]}!`);
 
       switch (user.role) {
-        case 'MOTHER':
-          navigate(user.onboardingComplete ? '/patient/dashboard' : '/patient/onboarding');
-          break;
+        case 'MOTHER': navigate('/patient/dashboard'); break;
         case 'HEALTH_WORKER': navigate('/doctor/dashboard'); break;
         case 'FACILITY_ADMIN': navigate('/facility'); break;
         case 'ADMIN': navigate('/admin'); break;
@@ -59,7 +57,6 @@ export default function LoginPage() {
   return (
     <div className="min-h-screen bg-[#F0F8F6] flex items-center justify-center p-4 sm:p-6 lg:p-8">
       <div className="bg-white rounded-2xl shadow-[0_20px_60px_-15px_rgba(0,0,0,0.12)] w-full max-w-[1060px] min-h-[620px] grid grid-cols-1 md:grid-cols-[42%_58%] overflow-hidden">
-        
         {/* LEFT — Teal panel with circular logo */}
         <div className="hidden md:flex bg-[#007A70] items-center justify-center p-10 relative overflow-hidden">
           <div className="bg-white rounded-full w-48 h-48 flex items-center justify-center shadow-xl p-4">

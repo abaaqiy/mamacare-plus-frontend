@@ -52,15 +52,12 @@ export default function VerifyOtpPage() {
       sessionStorage.removeItem('otp_purpose');
       sessionStorage.removeItem('otp_signup_payload');
 
-      // Auto-login if backend returned token + user
       if (token && user) {
         localStorage.setItem('mamacare_token', token);
         localStorage.setItem('mamacare_user', JSON.stringify(user));
         connectSocket();
-        toast.success('Email verified! Let’s set up your profile.');
-        if (user.role === 'MOTHER' && !user.onboardingComplete) {
-          navigate('/patient/onboarding', { replace: true });
-        } else if (user.role === 'MOTHER') {
+        toast.success(`Welcome, ${user.fullName?.split(' ')[0] || 'there'}!`);
+        if (user.role === 'MOTHER') {
           navigate('/patient/dashboard', { replace: true });
         } else {
           navigate('/login');

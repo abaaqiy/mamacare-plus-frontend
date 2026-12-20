@@ -1,4 +1,4 @@
-import { Navigate, useLocation } from 'react-router-dom';
+import { Navigate } from 'react-router-dom';
 
 type ProtectedRouteProps = {
   children: React.ReactNode;
@@ -9,9 +9,7 @@ type ProtectedRouteProps = {
 export default function ProtectedRoute({
   children,
   allowedRoles,
-  allowIncompleteOnboarding = false,
 }: ProtectedRouteProps) {
-  const location = useLocation();
   const token = localStorage.getItem('mamacare_token');
   const userString = localStorage.getItem('mamacare_user');
 
@@ -28,18 +26,6 @@ export default function ProtectedRoute({
 
   if (!user?.role || !allowedRoles.includes(user.role)) {
     return <Navigate to="/login" replace />;
-  }
-
-  // If a mother hasn't completed onboarding, force them to onboarding
-  // unless this route explicitly allows incomplete onboarding (e.g. onboarding steps themselves).
-  if (
-    user.role === 'MOTHER' &&
-    user.onboardingComplete === false &&
-    !allowIncompleteOnboarding &&
-    location.pathname.startsWith('/patient') &&
-    !location.pathname.startsWith('/patient/onboarding')
-  ) {
-    return <Navigate to="/patient/onboarding" replace />;
   }
 
   return <>{children}</>;
