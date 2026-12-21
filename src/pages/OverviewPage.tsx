@@ -27,7 +27,6 @@ export default function OverviewPage() {
 
   const [doctorName, setDoctorName] = useState<string>(storedUser?.fullName || 'Doctor');
 
-  // Keep name in sync if profile is edited elsewhere
   useEffect(() => {
     const sync = () => {
       try {
@@ -73,12 +72,12 @@ export default function OverviewPage() {
     return 'Good evening';
   })();
 
-  // Show "Dr. FirstName" or full name if single word
-  const displayName = doctorName
-    ? doctorName.toLowerCase().startsWith('dr')
-      ? doctorName
-      : doctorName
-    : 'Doctor';
+  // Format as "Dr. XYZ" without duplicating "Dr." if already present
+  const formattedDoctorName = (() => {
+    const raw = (doctorName || '').trim();
+    if (!raw) return 'Dr. Doctor';
+    return /^dr\.?\s/i.test(raw) ? raw : `Dr. ${raw}`;
+  })();
 
   const statusBadge = (status: string) => {
     switch (status) {
@@ -129,7 +128,7 @@ export default function OverviewPage() {
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
           <h1 className="text-xl md:text-2xl font-bold text-gray-800">
-            {greeting}, {displayName}
+            {greeting}, {formattedDoctorName}
           </h1>
           <p className="text-sm text-gray-500 mt-1">
             Review booking requests, manage your schedule, and follow up with patients.
