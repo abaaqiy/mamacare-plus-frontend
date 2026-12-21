@@ -36,7 +36,7 @@ type Facility = {
   city?: string;
   lga?: string;
   state?: string;
-  proximity?: 'same_lga' | 'closest_lga' | 'other_lga' | 'outside_state';
+  proximity?: 'same_lga' | 'closest_lga' | 'state_general';
   distance?: number;
 };
 
@@ -146,12 +146,20 @@ function doctorWorksAt(doctor: Doctor, dateStr: string, timeStr: string): boolea
   });
 }
 
+// Normalize Nigerian state names so "FCT - Abuja", "FCT", "Abuja", "FCT State" all match
 function normalizeState(st?: string): string {
   if (!st) return '';
-  return st
-    .toLowerCase()
-    .replace(/^fct\s*-\s*/i, '')
+  const clean = st.toLowerCase().trim();
+  if (
+    clean.includes('fct') ||
+    clean.includes('abuja') ||
+    clean.includes('federal capital')
+  ) {
+    return 'fct';
+  }
+  return clean
     .replace(/\s+state$/i, '')
+    .replace(/^fct\s*-\s*/i, '')
     .trim();
 }
 
@@ -166,11 +174,27 @@ function normalizeLgaName(v?: string): string {
 
 function normalizeFacility(f: any): Facility {
   const addrObj = typeof f?.address === 'object' && f?.address !== null ? f.address : null;
-  const city = String(f?.city || addrObj?.city || addrObj?.lga || '');
-  const lga = String(addrObj?.lga || f?.lga || addrObj?.city || f?.city || '');
-  const st = String(f?.state || addrObj?.state || '');
   const rawAddr = typeof f?.address === 'string' ? f.address.trim() : '';
-  const addressText = rawAddr || [city, st].filter(Boolean).join(', ') || undefined;
+  // If address is a single string like "Abuja, FCT", split city/state intelligently
+  let parsedCity = '';
+  let parsedState = '';
+  if (rawAddr && !addrObj) {
+    const parts = rawAddr.split(',').map((p: string) => p.trim()).filter(Boolean);
+    if (parts.length >= 2) {
+      parsedCity = parts[0];
+      parsedState = parts[parts.length - 1];
+    } else if (parts.length === 1) {
+      parsedState = parts[0];
+    }
+  }
+
+  const city = String(f?.city || addrObj?.city || addrObj?.lga || parsedCity || '');
+  const lga = String(addrObj?.lga || f?.lga || addrObj?.city || f?.city || parsedCity || '');
+  const st = String(f?.state || addrObj?.state || parsedState || '');
+
+  const addressText =
+    rawAddr || [city, st].filter(Boolean).join(', ') || undefined;
+
   return {
     _id: String(f?._id || f?.id || ''),
     name: String(f?.name || 'Healthcare Facility'),
@@ -266,7 +290,7 @@ export default function BookAppointment() {
     };
   }, []);
 
-  // 2. Fetch all facilities once
+  // 2. Fetch all active facilities once
   useEffect(() => {
     let cancelled = false;
     setLoadingFacilities(true);
@@ -279,7 +303,6 @@ export default function BookAppointment() {
           .filter((f) => f._id);
         setAllFacilities(list);
 
-        // Resolve preselected facility details
         setSelectedFacility((prev) => {
           if (prev && prev.name) return prev;
           if (facilityId) {
@@ -301,7 +324,8 @@ export default function BookAppointment() {
     };
   }, [facilityId]);
 
-  // 3. Rank facilities strictly by LGA within the patient's state
+  // 3. Rank facilities strictly within the patient's state by LGA:
+  //    Your LGA -> Closest to LGA -> State in general (NO outside state)
   const rankedFacilities = useMemo<Facility[]>(() => {
     const sNorm = normalizeState(state);
     const lNorm = normalizeLgaName(lga);
@@ -309,53 +333,58 @@ export default function BookAppointment() {
     const stateLgaLower = stateLgaList.map((x) => normalizeLgaName(x));
     const patientLgaIdx = lNorm ? stateLgaLower.indexOf(lNorm) : -1;
 
-    // If patient hasn't selected state/lga, return all facilities in alphabetical order with neutral proximity
-    if (!sNorm && !lNorm) {
-      return [...allFacilities]
-        .map((f) => ({ ...f, proximity: undefined, distance: 0 }))
-        .sort((a, b) => a.name.localeCompare(b.name));
+    // Step 1: Keep only facilities in the selected state (if state selected)
+    let pool = allFacilities;
+    if (sNorm) {
+      const inState = allFacilities.filter((f) => {
+        const fStateNorm = normalizeState(f.state);
+        const addrNorm = normalizeState(f.addressText || '');
+        return (
+          (fStateNorm && fStateNorm === sNorm) ||
+          (addrNorm && addrNorm.includes(sNorm))
+        );
+      });
+      if (inState.length > 0) {
+        pool = inState;
+      }
     }
 
-    const enriched: Facility[] = allFacilities.map((f) => {
+    // Step 2: Classify by LGA proximity within that state
+    const enriched: Facility[] = pool.map((f) => {
       const fCityNorm = normalizeLgaName(f.city);
       const fLgaNorm = normalizeLgaName(f.lga);
-      const fStateNorm = normalizeState(f.state);
+      const fAddrNorm = normalizeLgaName(f.addressText || '');
 
       const sameLga =
-        Boolean(lNorm) && (fCityNorm === lNorm || fLgaNorm === lNorm);
-      const sameState =
-        Boolean(sNorm) && Boolean(fStateNorm) && fStateNorm === sNorm;
+        Boolean(lNorm) &&
+        (fCityNorm === lNorm ||
+          fLgaNorm === lNorm ||
+          fAddrNorm.startsWith(lNorm));
 
       if (sameLga) {
         return { ...f, proximity: 'same_lga', distance: 0 };
       }
-      if (sameState) {
-        const facLga = fLgaNorm || fCityNorm;
-        const facIdx = patientLgaIdx >= 0 ? stateLgaLower.indexOf(facLga) : -1;
-        const distance = facIdx >= 0 ? Math.abs(facIdx - patientLgaIdx) : 999;
-        return {
-          ...f,
-          proximity: distance <= 3 ? 'closest_lga' : 'other_lga',
-          distance,
-        };
-      }
-      return { ...f, proximity: 'outside_state', distance: 9999 };
-    });
 
-    // Prefer facilities inside patient's state; only fall back to outside_state if state has none
-    const inState = enriched.filter((f) => f.proximity !== 'outside_state');
-    const useList = inState.length > 0 ? inState : enriched;
+      const facLga = fLgaNorm || fCityNorm;
+      const facIdx = patientLgaIdx >= 0 ? stateLgaLower.indexOf(facLga) : -1;
+      const distance = facIdx >= 0 ? Math.abs(facIdx - patientLgaIdx) : 999;
+
+      return {
+        ...f,
+        proximity: distance <= 3 ? 'closest_lga' : 'state_general',
+        distance,
+      };
+    });
 
     const order: Record<string, number> = {
       same_lga: 0,
       closest_lga: 1,
-      other_lga: 2,
-      outside_state: 3,
+      state_general: 2,
     };
 
-    return useList.sort((a, b) => {
-      const pa = order[a.proximity || 'outside_state'];
-      const pb = order[b.proximity || 'outside_state'];
+    return enriched.sort((a, b) => {
+      const pa = order[a.proximity || 'state_general'];
+      const pb = order[b.proximity || 'state_general'];
       if (pa !== pb) return pa - pb;
       const da = a.distance ?? 9999;
       const db = b.distance ?? 9999;
@@ -366,16 +395,13 @@ export default function BookAppointment() {
 
   const sameLgaFacilities = rankedFacilities.filter((f) => f.proximity === 'same_lga');
   const closestLgaFacilities = rankedFacilities.filter((f) => f.proximity === 'closest_lga');
-  const otherLgaFacilities = rankedFacilities.filter((f) => f.proximity === 'other_lga');
-  const outsideStateFacilities = rankedFacilities.filter((f) => f.proximity === 'outside_state');
+  const stateGeneralFacilities = rankedFacilities.filter((f) => f.proximity === 'state_general');
 
-  // Keep selectedFacility in sync with ranked list so its proximity badge is accurate
+  // Keep selectedFacility in sync with ranked list so its badge is accurate
   useEffect(() => {
     if (!facilityId) return;
     const match = rankedFacilities.find((f) => f._id === facilityId);
-    if (match) {
-      setSelectedFacility(match);
-    }
+    if (match) setSelectedFacility(match);
   }, [facilityId, rankedFacilities]);
 
   // 4. Follow-up prior appointments
@@ -516,7 +542,10 @@ export default function BookAppointment() {
 
   const handleFacilitySelect = (id: string) => {
     setFacilityId(id);
-    const match = rankedFacilities.find((f) => f._id === id) || allFacilities.find((f) => f._id === id) || null;
+    const match =
+      rankedFacilities.find((f) => f._id === id) ||
+      allFacilities.find((f) => f._id === id) ||
+      null;
     setSelectedFacility(match);
     setDate('');
     setTime('');
@@ -606,10 +635,8 @@ export default function BookAppointment() {
         return ' · Your LGA';
       case 'closest_lga':
         return ' · Closest to your LGA';
-      case 'other_lga':
-        return ' · Other LGA in your state';
-      case 'outside_state':
-        return ' · Outside your state';
+      case 'state_general':
+        return ` · In ${state || 'your state'}`;
       default:
         return '';
     }
@@ -761,7 +788,7 @@ export default function BookAppointment() {
                     : loadingFacilities
                       ? 'Loading facilities...'
                       : rankedFacilities.length === 0
-                        ? 'No facilities available'
+                        ? 'No facilities available in this state'
                         : 'Select facility...'}
                 </option>
 
@@ -785,19 +812,9 @@ export default function BookAppointment() {
                   </optgroup>
                 )}
 
-                {otherLgaFacilities.length > 0 && (
-                  <optgroup label={`Other LGAs in ${state}`}>
-                    {otherLgaFacilities.map((f) => (
-                      <option key={f._id} value={f._id}>
-                        {f.name}{f.addressText ? ` — ${f.addressText}` : ''}
-                      </option>
-                    ))}
-                  </optgroup>
-                )}
-
-                {outsideStateFacilities.length > 0 && (
-                  <optgroup label="Other facilities (outside your state)">
-                    {outsideStateFacilities.map((f) => (
+                {stateGeneralFacilities.length > 0 && (
+                  <optgroup label={`State in general (${state})`}>
+                    {stateGeneralFacilities.map((f) => (
                       <option key={f._id} value={f._id}>
                         {f.name}{f.addressText ? ` — ${f.addressText}` : ''}
                       </option>
