@@ -46,12 +46,10 @@ type WorkingDay = {
 
 type Doctor = {
   _id: string;
-  user?: {
-    isActive: boolean; fullName?: string; email?: string; phone?: string 
-};
+  user?: { fullName?: string; email?: string; phone?: string; isActive?: boolean };
   fullName?: string;
   specialty?: string;
-  availabilityStatus?: 'AVAILABLE' | 'UNAVAILABLE';
+  availabilityStatus?: 'AVAILABLE' | 'UNAVAILABLE' | string;
   workingHours?: Record<string, WorkingDay> & { [key: string]: any };
   availability?: Array<{
     dayOfWeek?: string;
@@ -105,8 +103,9 @@ function generateSlots(start: string, end: string): string[] {
 }
 
 // Returns working intervals for a doctor on a given weekday.
-// Supports both `workingHours: { monday: { start, end, isAvailable } }` (backend model)
-// and legacy array `availability: [{ weekday, startTime, endTime }]`.
+// - If availabilityStatus is explicitly UNAVAILABLE -> []
+// - If workingHours is configured -> use day's isAvailable/start/end
+// - If workingHours is missing/empty -> fallback to default 08:00-17:00 so legacy doctors are still bookable
 function getDoctorIntervalsForDay(
   doctor: Doctor,
   dayKey: string
@@ -118,7 +117,9 @@ function getDoctorIntervalsForDay(
   const intervals: Array<{ start: string; end: string }> = [];
 
   const wh = doctor.workingHours;
-  if (wh && typeof wh === 'object' && !Array.isArray(wh)) {
+  const hasWorkingHours = wh && typeof wh === 'object' && !Array.isArray(wh) && Object.keys(wh).length > 0;
+
+  if (hasWorkingHours) {
     const entry = wh[dayKey];
     if (entry && entry.isAvailable) {
       intervals.push({
@@ -126,8 +127,12 @@ function getDoctorIntervalsForDay(
         end: entry.end || '17:00',
       });
     }
+  } else {
+    // Legacy/empty workingHours: doctor is bookable with default hours
+    intervals.push({ start: '08:00', end: '17:00' });
   }
 
+  // Legacy array shape (if present)
   if (Array.isArray(doctor.availability)) {
     doctor.availability.forEach((slot) => {
       const d = String(slot.dayOfWeek || slot.weekday || '').toLowerCase();
@@ -370,7 +375,7 @@ export default function BookAppointment() {
     }
   };
 
-  // 5. Time slots — ONLY from doctors marked AVAILABLE and working that day
+  // 5. Time slots — ONLY from doctors marked AVAILABLE and working that day (or default hours)
   useEffect(() => {
     if (!facilityId || !date) {
       setAvailableSlots([]);
@@ -520,9 +525,11 @@ export default function BookAppointment() {
 
       const scheduledAt = new Date(`${date}T${time}:00`).toISOString();
 
+      // Send BOTH doctorId and healthcareWorkerId for backend compatibility
       const res = await axiosClient.post('/appointments', {
         facilityId,
         doctorId,
+        healthcareWorkerId: doctorId,
         appointmentType,
         scheduledAt,
         reason: finalReason || appointmentType,
@@ -530,7 +537,7 @@ export default function BookAppointment() {
 
       const appt = res.data?.appointment || res.data?.data;
       const apptId = appt?._id || appt?.id || 'new';
-      toast.success('Appointment booked!');
+      toast.success('Appointment requested! Waiting for the doctor to accept.');
       navigate(`/patient/booking-confirmed/${apptId}`);
     } catch (err: any) {
       toast.error(err.response?.data?.message || 'Could not book appointment.');
