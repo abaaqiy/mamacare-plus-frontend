@@ -4,10 +4,8 @@ import {
   Calendar,
   Clock,
   CheckCircle2,
-  AlertCircle,
   Users,
   ArrowRight,
-  Bell,
   Activity,
 } from 'lucide-react';
 import { getWorkerAppointments } from '../api/appointments';
@@ -53,7 +51,6 @@ export default function OverviewPage() {
       .finally(() => setLoading(false));
   }, []);
 
-  const pendingRequests = appointments.filter((a) => a.status === 'PENDING');
   const confirmedUpcoming = appointments
     .filter((a) => a.status === 'ACCEPTED' || a.status === 'ASSIGNED')
     .sort((a, b) => new Date(a.scheduledAt).getTime() - new Date(b.scheduledAt).getTime());
@@ -72,7 +69,6 @@ export default function OverviewPage() {
     return 'Good evening';
   })();
 
-  // Extract only the first name and prefix with "Dr."
   const formattedDoctorName = (() => {
     const raw = (doctorName || '').trim();
     if (!raw) return 'Doctor';
@@ -83,13 +79,9 @@ export default function OverviewPage() {
 
   const statusBadge = (status: string) => {
     switch (status) {
-      case 'PENDING':
-        return <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-orange-100 text-orange-700">Pending</span>;
       case 'ACCEPTED':
       case 'ASSIGNED':
         return <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-green-100 text-green-700">Scheduled</span>;
-      case 'REJECTED':
-        return <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-red-100 text-red-700">Rejected</span>;
       case 'ATTENDED':
         return <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-blue-100 text-blue-700">Attended</span>;
       case 'MISSED':
@@ -133,7 +125,7 @@ export default function OverviewPage() {
             {greeting}, {formattedDoctorName}
           </h1>
           <p className="text-sm text-gray-500 mt-1">
-            Review booking requests, manage your schedule, and follow up with patients.
+            Manage your confirmed schedule and follow up with patients.
           </p>
         </div>
         <button
@@ -144,44 +136,8 @@ export default function OverviewPage() {
         </button>
       </div>
 
-      {/* PENDING REQUESTS BANNER */}
-      {pendingRequests.length > 0 && (
-        <div className="bg-[#FFF7F0] border border-[#E29A6A]/40 rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-          <div className="flex items-start gap-3">
-            <span className="w-10 h-10 rounded-xl bg-white flex items-center justify-center text-[#E29A6A] shrink-0">
-              <Bell size={18} />
-            </span>
-            <div>
-              <h2 className="text-base font-bold text-[#004D40]">
-                {pendingRequests.length} appointment request{pendingRequests.length === 1 ? '' : 's'} waiting for you
-              </h2>
-              <p className="text-sm text-gray-600 mt-0.5">
-                Accept or reject patient bookings so their schedules are confirmed.
-              </p>
-            </div>
-          </div>
-          <button
-            onClick={() => navigate('/doctor/appointments')}
-            className="shrink-0 bg-[#00765d] hover:bg-[#00614d] text-white text-sm font-semibold px-5 py-2.5 rounded-lg transition-all flex items-center gap-1.5"
-          >
-            Review requests <ArrowRight size={16} />
-          </button>
-        </div>
-      )}
-
       {/* STAT CARDS */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-white p-5 rounded-2xl border border-gray-100 shadow-sm">
-          <div className="w-11 h-11 rounded-full bg-orange-50 flex items-center justify-center text-orange-600 mb-3">
-            <AlertCircle size={22} />
-          </div>
-          <p className="text-sm font-medium text-gray-500">Pending requests</p>
-          <p className="text-3xl font-bold text-gray-900 mt-1">
-            {loading ? '-' : pendingRequests.length}
-          </p>
-          <p className="text-xs text-gray-400 mt-1">Awaiting your decision</p>
-        </div>
-
         <div className="bg-white p-5 rounded-2xl border border-gray-100 shadow-sm">
           <div className="w-11 h-11 rounded-full bg-green-50 flex items-center justify-center text-green-600 mb-3">
             <Calendar size={22} />
@@ -201,9 +157,7 @@ export default function OverviewPage() {
           <p className="text-3xl font-bold text-gray-900 mt-1">
             {loading ? '-' : attendedCount}
           </p>
-          <p className="text-xs text-gray-400 mt-1">
-            {missedCount} missed
-          </p>
+          <p className="text-xs text-gray-400 mt-1">{missedCount} missed</p>
         </div>
 
         <div className="bg-white p-5 rounded-2xl border border-gray-100 shadow-sm">
@@ -216,68 +170,60 @@ export default function OverviewPage() {
           </p>
           <p className="text-xs text-gray-400 mt-1">Unique patients booked</p>
         </div>
-      </div>
 
-      {/* NEXT APPOINTMENT + STATUS */}
-      <div className="grid grid-cols-1 lg:grid-cols-[1fr_320px] gap-4">
-        <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-6">
-          <div className="flex items-center gap-2 mb-4">
-            <Calendar size={18} className="text-[#00765d]" />
-            <h2 className="text-base font-bold text-gray-800">Next confirmed appointment</h2>
-          </div>
-
-          {loading ? (
-            <p className="text-sm text-gray-400">Loading...</p>
-          ) : nextAppointment ? (
-            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-              <div className="space-y-1.5">
-                <p className="text-lg font-bold text-[#004D40]">
-                  {nextAppointment.mother?.fullName || 'Patient'}
-                </p>
-                <p className="text-sm text-gray-600 flex items-center gap-1.5">
-                  <Calendar size={14} /> {formatDate(nextAppointment.scheduledAt)}
-                </p>
-                <p className="text-sm text-gray-600 flex items-center gap-1.5">
-                  <Clock size={14} /> {formatTime(nextAppointment.scheduledAt)}
-                </p>
-                <p className="text-xs text-gray-500 mt-1">
-                  {nextAppointment.reason || 'Consultation'}
-                </p>
-              </div>
-              <div className="flex flex-col items-start sm:items-end gap-2">
-                {statusBadge(nextAppointment.status)}
-                <button
-                  onClick={() => navigate('/doctor/appointments')}
-                  className="text-xs font-semibold text-[#00765d] hover:underline"
-                >
-                  View details →
-                </button>
-              </div>
-            </div>
-          ) : (
-            <div className="bg-[#F7FAF9] rounded-xl p-5 text-sm text-gray-600">
-              No confirmed appointments scheduled yet.
-              {pendingRequests.length > 0
-                ? ' Accept pending requests to start filling your schedule.'
-                : ' New patient bookings will appear here.'}
-            </div>
-          )}
-        </div>
-
-        <div className="bg-[#004D40] text-white rounded-2xl p-6 flex flex-col justify-between">
-          <div className="w-11 h-11 rounded-full bg-white/20 flex items-center justify-center mb-4">
+        <div className="bg-[#004D40] text-white p-5 rounded-2xl flex flex-col justify-between">
+          <div className="w-11 h-11 rounded-full bg-white/20 flex items-center justify-center mb-3">
             <Activity size={22} />
           </div>
           <div>
             <p className="text-sm opacity-80">Practice status</p>
-            <p className="text-xl font-bold mt-1 flex items-center gap-2">
-              <span className="w-3 h-3 bg-green-400 rounded-full animate-pulse" /> Active
-            </p>
-            <p className="text-xs opacity-70 mt-1">
-              Patients can book you when you're marked available and within your working hours.
+            <p className="text-lg font-bold mt-1 flex items-center gap-2">
+              <span className="w-2.5 h-2.5 bg-green-400 rounded-full animate-pulse" /> Active
             </p>
           </div>
         </div>
+      </div>
+
+      {/* NEXT APPOINTMENT */}
+      <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-6">
+        <div className="flex items-center gap-2 mb-4">
+          <Calendar size={18} className="text-[#00765d]" />
+          <h2 className="text-base font-bold text-gray-800">Next confirmed appointment</h2>
+        </div>
+
+        {loading ? (
+          <p className="text-sm text-gray-400">Loading...</p>
+        ) : nextAppointment ? (
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+            <div className="space-y-1.5">
+              <p className="text-lg font-bold text-[#004D40]">
+                {nextAppointment.mother?.fullName || 'Patient'}
+              </p>
+              <p className="text-sm text-gray-600 flex items-center gap-1.5">
+                <Calendar size={14} /> {formatDate(nextAppointment.scheduledAt)}
+              </p>
+              <p className="text-sm text-gray-600 flex items-center gap-1.5">
+                <Clock size={14} /> {formatTime(nextAppointment.scheduledAt)}
+              </p>
+              <p className="text-xs text-gray-500 mt-1">
+                {nextAppointment.reason || 'Consultation'}
+              </p>
+            </div>
+            <div className="flex flex-col items-start sm:items-end gap-2">
+              {statusBadge(nextAppointment.status)}
+              <button
+                onClick={() => navigate('/doctor/appointments')}
+                className="text-xs font-semibold text-[#00765d] hover:underline"
+              >
+                View details →
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div className="bg-[#F7FAF9] rounded-xl p-5 text-sm text-gray-600">
+            No confirmed appointments scheduled yet. New bookings will appear here automatically.
+          </div>
+        )}
       </div>
 
       {/* RECENT APPOINTMENTS */}

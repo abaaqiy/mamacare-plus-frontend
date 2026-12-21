@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
-import { Calendar, Clock, Loader2, X, FileText, MessageCircle, Check, XCircle } from 'lucide-react';
+import { Calendar, Clock, Loader2, X, FileText, MessageCircle } from 'lucide-react';
 import { toast } from 'sonner';
 import { getWorkerAppointments, updateAppointmentStatus, createFollowUp } from '../api/appointments';
 import { createRecord } from '../api/records';
@@ -46,9 +46,7 @@ export default function AppointmentsPage() {
       setAppointments((prev) =>
         prev.map((apt) => (apt._id === id ? { ...apt, status: newStatus } : apt))
       );
-      if (newStatus === 'ACCEPTED') toast.success('Appointment accepted');
-      else if (newStatus === 'REJECTED') toast.success('Appointment rejected');
-      else toast.success(`Marked as ${newStatus.toLowerCase()}`);
+      toast.success(`Marked as ${newStatus.toLowerCase()}`);
     } catch (error: any) {
       toast.error(error.response?.data?.message || 'Failed to update');
     }
@@ -131,14 +129,21 @@ export default function AppointmentsPage() {
 
   const getStatusLabel = (status: string) => {
     switch (status) {
-      case 'PENDING': return 'Pending';
       case 'ASSIGNED':
-      case 'ACCEPTED': return 'Scheduled';
-      case 'REJECTED': return 'Rejected';
-      case 'ATTENDED': return 'Attended';
-      case 'MISSED': return 'Missed';
-      case 'CANCELLED': return 'Cancelled';
-      default: return status;
+      case 'ACCEPTED':
+        return 'Scheduled';
+      case 'PENDING':
+        return 'Pending';
+      case 'REJECTED':
+        return 'Rejected';
+      case 'ATTENDED':
+        return 'Attended';
+      case 'MISSED':
+        return 'Missed';
+      case 'CANCELLED':
+        return 'Cancelled';
+      default:
+        return status;
     }
   };
 
@@ -165,7 +170,7 @@ export default function AppointmentsPage() {
       (apt.reason || '').toLowerCase().includes(searchQuery)
   );
   const scheduleList = filteredBySearch.filter((a) =>
-    ['PENDING', 'ASSIGNED', 'ACCEPTED', 'ATTENDED', 'MISSED', 'CANCELLED', 'REJECTED'].includes(a.status)
+    ['ASSIGNED', 'ACCEPTED', 'ATTENDED', 'MISSED', 'CANCELLED'].includes(a.status)
   );
 
   return (
@@ -173,7 +178,7 @@ export default function AppointmentsPage() {
       <div>
         <h1 className="text-xl md:text-2xl font-bold text-gray-800">My Appointments</h1>
         <p className="text-sm text-gray-500 mt-1">
-          Accept or reject new booking requests, and finalise outcomes for scheduled visits.
+          Appointments booked by patients are confirmed automatically based on your availability.
         </p>
       </div>
 
@@ -190,7 +195,7 @@ export default function AppointmentsPage() {
           </div>
         ) : scheduleList.length === 0 ? (
           <div className="p-12 text-center text-gray-500">
-            No appointments yet.
+            No appointments booked yet.
           </div>
         ) : (
           <div className="overflow-x-auto">
@@ -235,23 +240,6 @@ export default function AppointmentsPage() {
                     <td className="px-4 md:px-6 py-4">{getStatusBadge(apt.status)}</td>
                     <td className="px-4 md:px-6 py-4 text-right whitespace-nowrap">
                       <div className="flex justify-end items-center gap-2 flex-wrap">
-                        {apt.status === 'PENDING' && (
-                          <>
-                            <button
-                              onClick={() => handleStatusUpdate(apt._id, 'ACCEPTED')}
-                              className="text-xs bg-green-50 text-green-700 px-3 py-1.5 rounded-lg font-bold hover:bg-green-100 inline-flex items-center gap-1"
-                            >
-                              <Check size={14} /> Accept
-                            </button>
-                            <button
-                              onClick={() => handleStatusUpdate(apt._id, 'REJECTED')}
-                              className="text-xs bg-red-50 text-red-600 px-3 py-1.5 rounded-lg font-bold hover:bg-red-100 inline-flex items-center gap-1"
-                            >
-                              <XCircle size={14} /> Reject
-                            </button>
-                          </>
-                        )}
-
                         {(apt.status === 'ACCEPTED' || apt.status === 'ASSIGNED') && (
                           <>
                             <button

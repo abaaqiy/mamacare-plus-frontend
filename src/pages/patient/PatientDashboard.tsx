@@ -114,37 +114,26 @@ export default function PatientDashboard() {
   const getDate = (a: Appointment) => a.scheduledAt || a.appointmentDate || a.date || '';
 
   const upcoming = appointments
-    .filter((a) => ['PENDING', 'ASSIGNED', 'ACCEPTED'].includes(a.status))
+    .filter((a) => ['ASSIGNED', 'ACCEPTED'].includes(a.status))
     .sort((a, b) => new Date(getDate(a)).getTime() - new Date(getDate(b)).getTime());
 
   const nextAppointment = upcoming[0];
 
   const getDoctorName = (a?: Appointment) =>
-    a?.healthcareWorker?.user?.fullName || a?.doctor?.fullName || a?.doctor?.user?.fullName || '';
+    a?.healthcareWorker?.user?.fullName ||
+    a?.doctor?.fullName ||
+    a?.doctor?.user?.fullName ||
+    '';
 
   const weeksPregnant =
     latestGestationalAge ||
     (onboardingRaw?.weeksPregnant ? Number(onboardingRaw.weeksPregnant) : null);
 
   const badgeFor = (status: string) => {
-    if (status === 'PENDING') {
-      return (
-        <span className="px-2.5 py-1 rounded-full text-xs font-medium bg-[#FFF7F0] text-[#E29A6A]">
-          Pending doctor review
-        </span>
-      );
-    }
     if (status === 'ASSIGNED' || status === 'ACCEPTED') {
       return (
         <span className="px-2.5 py-1 rounded-full text-xs font-medium bg-[#E6F4F1] text-[#00765d]">
           Scheduled
-        </span>
-      );
-    }
-    if (status === 'REJECTED') {
-      return (
-        <span className="px-2.5 py-1 rounded-full text-xs font-medium bg-red-100 text-red-700">
-          Declined
         </span>
       );
     }
@@ -162,7 +151,7 @@ export default function PatientDashboard() {
         </span>
       );
     }
-    if (status === 'CANCELLED') {
+    if (status === 'CANCELLED' || status === 'REJECTED') {
       return (
         <span className="px-2.5 py-1 rounded-full text-xs font-medium bg-gray-100 text-gray-500">
           Cancelled
@@ -323,11 +312,6 @@ export default function PatientDashboard() {
                 {nextAppointment.facility?.name && (
                   <p className="text-xs text-gray-500">{nextAppointment.facility.name}</p>
                 )}
-                {nextAppointment.status === 'PENDING' && (
-                  <p className="text-xs text-[#E29A6A] font-medium mt-1">
-                    Waiting for the doctor to accept your request.
-                  </p>
-                )}
               </div>
             ) : (
               <p className="text-sm text-gray-500">No upcoming appointment scheduled.</p>
@@ -448,20 +432,10 @@ export default function PatientDashboard() {
                     {formatTime(getDate(a)) ? ` · ${formatTime(getDate(a))}` : ''}
                     {getDoctorName(a) ? ` · Dr. ${getDoctorName(a)}` : ''}
                   </p>
-                  {a.status === 'PENDING' && (
-                    <p className="text-xs text-[#E29A6A] font-medium mt-1">
-                      Waiting for doctor confirmation.
-                    </p>
-                  )}
-                  {a.status === 'REJECTED' && (
-                    <p className="text-xs text-red-600 font-medium mt-1">
-                      The doctor declined this request. You can book another available slot.
-                    </p>
-                  )}
                 </div>
                 <div className="flex items-center gap-3">
                   {badgeFor(a.status)}
-                  {['PENDING', 'ASSIGNED', 'ACCEPTED'].includes(a.status) && (
+                  {['ASSIGNED', 'ACCEPTED'].includes(a.status) && (
                     <button
                       onClick={() => handleCancel(a._id)}
                       className="text-xs font-medium text-red-500 hover:underline flex items-center gap-1"
