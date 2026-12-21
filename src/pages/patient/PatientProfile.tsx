@@ -18,6 +18,17 @@ const MATERNAL_STATUSES = [
   'Pregnant and Breastfeeding',
 ];
 
+type FacilityOption = {
+  _id: string;
+  name: string;
+  addressText?: string;
+  city?: string;
+  lga?: string;
+  state?: string;
+  proximity?: 'same_lga' | 'closest_lga' | 'other_lga' | 'outside_state';
+  distance?: number;
+};
+
 function calculateAge(dob: string): number | null {
   if (!dob) return null;
   const birth = new Date(dob);
@@ -27,6 +38,23 @@ function calculateAge(dob: string): number | null {
   const m = today.getMonth() - birth.getMonth();
   if (m < 0 || (m === 0 && today.getDate() < birth.getDate())) age--;
   return age >= 0 && age <= 120 ? age : null;
+}
+
+function normalizeFacility(f: any): FacilityOption {
+  const addrObj = typeof f?.address === 'object' && f?.address !== null ? f.address : null;
+  const city = String(f?.city || addrObj?.city || addrObj?.lga || '');
+  const lga = String(addrObj?.lga || f?.lga || addrObj?.city || f?.city || '');
+  const st = String(f?.state || addrObj?.state || '');
+  const rawAddr = typeof f?.address === 'string' ? f.address.trim() : '';
+  const addressText = rawAddr || [city, st].filter(Boolean).join(', ') || undefined;
+  return {
+    _id: String(f?._id || f?.id || ''),
+    name: String(f?.name || 'Healthcare Facility'),
+    addressText,
+    city,
+    lga,
+    state: st,
+  };
 }
 
 export default function PatientProfile() {
@@ -46,16 +74,18 @@ export default function PatientProfile() {
     }
   })();
 
+  const initialFacilityId =
+    typeof cachedUser.facility === 'object' && cachedUser.facility?._id
+      ? cachedUser.facility._id
+      : cachedUser.facility || '';
+
   const [formData, setFormData] = useState({
     fullName: cachedUser.fullName || onboarding.fullName || '',
     phone: cachedUser.phone || onboarding.phone || '',
     dateOfBirth: cachedUser.dateOfBirth || onboarding.dateOfBirth || '',
     state: cachedUser.state || '',
     lga: cachedUser.lga || cachedUser.city || onboarding.location || '',
-    facilityId:
-      typeof cachedUser.facility === 'object' && cachedUser.facility?._id
-        ? cachedUser.facility._id
-        : cachedUser.facility || '',
+    facilityId: initialFacilityId,
     maternalStatus: cachedUser.maternalStatus || onboarding.maternalStatus || '',
     weeksPregnant:
       cachedUser.weeksPregnant !== undefined && cachedUser.weeksPregnant !== null
@@ -67,16 +97,16 @@ export default function PatientProfile() {
     healthTopics: (cachedUser.healthTopics || onboarding.healthTopics || []) as string[],
   });
 
-  const [facilities, setFacilities] = useState<{ _id: string; name: string; address?: string }[]>([]);
+  const [allFacilities, setAllFacilities] = useState<FacilityOption[]>([]);
   const [loadingFacilities, setLoadingFacilities] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
 
-  // Hydrate from backend on mount
+  // Hydrate fresh user from /auth/me
   useEffect(() => {
     axiosClient
       .get('/auth/me')
-      .then((res) => {
+      .then((res: any) => {
         const user = res.data?.user;
         if (!user) return;
         localStorage.setItem('mamacare_user', JSON.stringify(user));
@@ -86,7 +116,7 @@ export default function PatientProfile() {
           phone: user.phone || prev.phone,
           dateOfBirth: user.dateOfBirth || prev.dateOfBirth,
           state: user.state || prev.state,
-          lga: user.city || prev.lga,
+          lga: user.city || user.lga || prev.lga,
           facilityId:
             typeof user.facility === 'object' && user.facility?._id
               ? user.facility._id
@@ -104,28 +134,22 @@ export default function PatientProfile() {
       .finally(() => setIsLoading(false));
   }, []);
 
-  // Fetch facilities when state/LGA changes
+  // Fetch all active facilities once (client-side LGA grouping)
   useEffect(() => {
-    if (!formData.lga && !formData.state) {
-      setFacilities([]);
-      return;
-    }
     let cancelled = false;
     setLoadingFacilities(true);
     axiosClient
-      .get('/facilities', {
-        params: {
-          ...(formData.lga ? { city: formData.lga } : {}),
-          ...(formData.state ? { state: formData.state } : {}),
-        },
-      })
-      .then((res) => {
+      .get('/facilities', { params: { includeInactive: true } })
+      .then((res: any) => {
         if (cancelled) return;
-        const list = res.data?.facilities || res.data?.data || [];
-        setFacilities(Array.isArray(list) ? list : []);
+        const raw = res.data?.facilities || res.data?.data || res.data || [];
+        const list: FacilityOption[] = (Array.isArray(raw) ? raw : [])
+          .map(normalizeFacility)
+          .filter((f) => f._id);
+        setAllFacilities(list);
       })
       .catch(() => {
-        if (!cancelled) setFacilities([]);
+        if (!cancelled) setAllFacilities([]);
       })
       .finally(() => {
         if (!cancelled) setLoadingFacilities(false);
@@ -133,10 +157,71 @@ export default function PatientProfile() {
     return () => {
       cancelled = true;
     };
-  }, [formData.state, formData.lga]);
+  }, []);
+
+  // Rank facilities strictly by LGA within the patient's state:
+  // same LGA -> closest LGAs (neighboring in LGA list) -> other LGAs in state -> outside state (only if state has none)
+  const rankedFacilities = useMemo<FacilityOption[]>(() => {
+    const lLower = (formData.lga || '').toLowerCase().trim();
+    const sLower = (formData.state || '').toLowerCase().trim();
+    const lgaList: string[] = getLgasForState(formData.state);
+    const lgaListLower = lgaList.map((x) => x.toLowerCase());
+    const patientLgaIdx = lLower ? lgaListLower.indexOf(lLower) : -1;
+
+    const enriched: FacilityOption[] = allFacilities.map((f) => {
+      const fCity = (f.city || '').toLowerCase();
+      const fLga = (f.lga || '').toLowerCase();
+      const fState = (f.state || '').toLowerCase();
+
+      const sameLga = Boolean(lLower) && (fCity === lLower || fLga === lLower);
+      const sameState =
+        Boolean(sLower) &&
+        (fState === sLower || fState.includes(sLower) || sLower.includes(fState));
+
+      if (sameLga) {
+        return { ...f, proximity: 'same_lga', distance: 0 };
+      }
+      if (sameState) {
+        const facLga = fLga || fCity;
+        const facIdx = patientLgaIdx >= 0 ? lgaListLower.indexOf(facLga) : -1;
+        const distance = facIdx >= 0 ? Math.abs(facIdx - patientLgaIdx) : 999;
+        return {
+          ...f,
+          proximity: distance <= 3 ? 'closest_lga' : 'other_lga',
+          distance,
+        };
+      }
+      return { ...f, proximity: 'outside_state', distance: 9999 };
+    });
+
+    const stateOnly = enriched.filter((f) => f.proximity !== 'outside_state');
+    const useList = stateOnly.length > 0 ? stateOnly : enriched;
+
+    const order: Record<string, number> = {
+      same_lga: 0,
+      closest_lga: 1,
+      other_lga: 2,
+      outside_state: 3,
+    };
+
+    return useList.sort((a, b) => {
+      const pa = order[a.proximity || 'outside_state'];
+      const pb = order[b.proximity || 'outside_state'];
+      if (pa !== pb) return pa - pb;
+      const da = a.distance ?? 9999;
+      const db = b.distance ?? 9999;
+      if (da !== db) return da - db;
+      return String(a.name).localeCompare(String(b.name));
+    });
+  }, [allFacilities, formData.state, formData.lga]);
+
+  const sameLgaFacilities = rankedFacilities.filter((f) => f.proximity === 'same_lga');
+  const closestLgaFacilities = rankedFacilities.filter((f) => f.proximity === 'closest_lga');
+  const otherLgaFacilities = rankedFacilities.filter((f) => f.proximity === 'other_lga');
+  const outsideStateFacilities = rankedFacilities.filter((f) => f.proximity === 'outside_state');
 
   const calculatedAge = useMemo(() => calculateAge(formData.dateOfBirth), [formData.dateOfBirth]);
-  const lgas = getLgasForState(formData.state);
+  const lgas: string[] = getLgasForState(formData.state);
 
   const handleChange = (
     e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>
@@ -301,7 +386,7 @@ export default function PatientProfile() {
                 className={inputClass}
               >
                 <option value="">Select state...</option>
-                {NIGERIAN_STATES.map((s) => (
+                {NIGERIAN_STATES.map((s: string) => (
                   <option key={s} value={s}>{s}</option>
                 ))}
               </select>
@@ -324,7 +409,7 @@ export default function PatientProfile() {
                   <option value="">
                     {formData.state ? 'Select LGA...' : 'Select state first...'}
                   </option>
-                  {lgas.map((lga) => (
+                  {lgas.map((lga: string) => (
                     <option key={lga} value={lga}>{lga}</option>
                   ))}
                 </select>
@@ -333,7 +418,7 @@ export default function PatientProfile() {
           </div>
         </div>
 
-        {/* Facility Assignment — Editable by Patient */}
+        {/* Facility Assignment — Editable by Patient, grouped by LGA */}
         <div className="bg-white rounded-2xl border border-[#E6F4F1] p-6 space-y-4">
           <div className="flex items-center gap-2 mb-1">
             <Building2 className="text-[#00765d]" size={18} />
@@ -352,18 +437,53 @@ export default function PatientProfile() {
               <option value="">
                 {loadingFacilities
                   ? 'Loading facilities...'
-                  : facilities.length === 0
-                    ? 'No facilities found for your location'
+                  : rankedFacilities.length === 0
+                    ? 'No facilities available'
                     : 'Select facility...'}
               </option>
-              {facilities.map((f) => (
-                <option key={f._id} value={f._id}>
-                  {f.name}{f.address ? ` — ${f.address}` : ''}
-                </option>
-              ))}
+
+              {sameLgaFacilities.length > 0 && (
+                <optgroup label={`Your LGA (${formData.lga})`}>
+                  {sameLgaFacilities.map((f) => (
+                    <option key={f._id} value={f._id}>
+                      {f.name}{f.addressText ? ` — ${f.addressText}` : ''}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
+
+              {closestLgaFacilities.length > 0 && (
+                <optgroup label={`Closest to your LGA (${formData.lga})`}>
+                  {closestLgaFacilities.map((f) => (
+                    <option key={f._id} value={f._id}>
+                      {f.name}{f.addressText ? ` — ${f.addressText}` : ''}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
+
+              {otherLgaFacilities.length > 0 && (
+                <optgroup label={`Other LGAs in ${formData.state}`}>
+                  {otherLgaFacilities.map((f) => (
+                    <option key={f._id} value={f._id}>
+                      {f.name}{f.addressText ? ` — ${f.addressText}` : ''}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
+
+              {outsideStateFacilities.length > 0 && (
+                <optgroup label="Other facilities (outside your state)">
+                  {outsideStateFacilities.map((f) => (
+                    <option key={f._id} value={f._id}>
+                      {f.name}{f.addressText ? ` — ${f.addressText}` : ''}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
             </select>
             <p className="text-xs text-gray-400 mt-1.5">
-              This facility was auto-assigned during sign-up. You can change it here or an admin can reassign it.
+              Facilities are ordered by proximity to your LGA. Changing this updates your assigned facility.
             </p>
           </div>
         </div>

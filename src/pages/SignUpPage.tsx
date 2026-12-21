@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Eye, EyeOff, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -16,58 +16,19 @@ export default function SignUpPage() {
     status: '',
     state: '',
     lga: '',
-    facilityId: '',
     password: '',
     confirmPassword: '',
   });
-  const [facilities, setFacilities] = useState<{ _id: string; name: string }[]>([]);
-  const [loadingFacilities, setLoadingFacilities] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
-
-  // Fetch facilities dynamically when State/LGA changes
-  useEffect(() => {
-    if (!formData.lga) {
-      setFacilities([]);
-      return;
-    }
-    let cancelled = false;
-    setLoadingFacilities(true);
-
-    axiosClient
-      .get('/facilities', {
-        params: {
-          city: formData.lga,
-          state: formData.state,
-        },
-      })
-      .then((res) => {
-        if (cancelled) return;
-        // Handle different possible backend response shapes
-        const list = res.data?.facilities || res.data?.data || res.data || [];
-        setFacilities(Array.isArray(list) ? list : []);
-      })
-      .catch(() => {
-        if (!cancelled) setFacilities([]);
-      })
-      .finally(() => {
-        if (!cancelled) setLoadingFacilities(false);
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [formData.lga, formData.state]);
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
     const { name, value } = e.target;
     setFormData((prev) => ({
       ...prev,
       [name]: value,
-      // Reset dependent fields when parent changes
-      ...(name === 'state' ? { lga: '', facilityId: '' } : {}),
-      ...(name === 'lga' ? { facilityId: '' } : {}),
+      ...(name === 'state' ? { lga: '' } : {}),
     }));
   };
 
@@ -75,9 +36,9 @@ export default function SignUpPage() {
     e.preventDefault();
 
     if (!formData.firstName.trim() || !formData.lastName.trim()) {
-      return toast.error('Please enter your full name.');
+      return toast.error('Please enter your first and last name.');
     }
-    if (!formData.email.trim()) return toast.error('Please enter your email.');
+    if (!formData.email.trim()) return toast.error('Please enter your email address.');
     if (!formData.phone.trim()) return toast.error('Please enter your phone number.');
     if (!formData.status) return toast.error('Please select your status.');
     if (!formData.state || !formData.lga) return toast.error('Please select your state and LGA.');
@@ -96,11 +57,9 @@ export default function SignUpPage() {
         role: 'MOTHER',
         status: formData.status,
         state: formData.state,
-        city: formData.lga, // Backend model still uses `city` field to store LGA
-        facilityId: formData.facilityId || undefined,
+        city: formData.lga, // backend stores LGA in `city`
       };
 
-      // Save payload for OTP resend & persistence
       sessionStorage.setItem('otp_signup_payload', JSON.stringify(payload));
       sessionStorage.setItem('otp_email', payload.email);
       sessionStorage.setItem('otp_purpose', 'SIGNUP');
@@ -109,7 +68,7 @@ export default function SignUpPage() {
       const res = await axiosClient.post('/auth/register', payload);
 
       if (res.data?.requiresVerification) {
-        toast.success('Verification code sent to your email.');
+        toast.success('Verification code sent to your email address.');
         navigate('/verify-otp', { state: { email: payload.email } });
       } else {
         toast.success('Account created! Please log in.');
@@ -125,14 +84,11 @@ export default function SignUpPage() {
   const inputClass =
     'w-full px-3.5 py-2.5 bg-white border border-gray-200 rounded-lg text-sm text-gray-800 focus:outline-none focus:ring-2 focus:ring-[#007A70]/25 focus:border-[#007A70] transition-all disabled:bg-gray-50 disabled:text-gray-400';
   const labelClass = 'block text-sm font-semibold text-gray-800 mb-1.5';
-  
-  // Get LGA list for the currently selected state
   const lgas = getLgasForState(formData.state);
 
   return (
     <div className="min-h-screen bg-[#F0F8F6] flex items-center justify-center p-4 sm:p-6 lg:p-8">
       <div className="bg-white rounded-2xl shadow-[0_20px_60px_-15px_rgba(0,0,0,0.12)] w-full max-w-[1060px] min-h-[640px] grid grid-cols-1 md:grid-cols-[38%_62%] overflow-hidden">
-
         {/* LEFT — Teal panel with circular logo */}
         <div className="hidden md:flex bg-[#007A70] items-center justify-center p-10 relative overflow-hidden">
           <div className="bg-white rounded-full w-48 h-48 flex items-center justify-center shadow-xl p-4">
@@ -153,7 +109,7 @@ export default function SignUpPage() {
             <form onSubmit={handleSubmit} className="space-y-4">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className={labelClass}>Full Name</label>
+                  <label className={labelClass}>First Name</label>
                   <input
                     type="text"
                     name="firstName"
@@ -178,7 +134,7 @@ export default function SignUpPage() {
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className={labelClass}>Email</label>
+                  <label className={labelClass}>Email Address</label>
                   <input
                     type="email"
                     name="email"
@@ -227,7 +183,7 @@ export default function SignUpPage() {
                     required
                   >
                     <option value="">Select state...</option>
-                    {NIGERIAN_STATES.map((s) => (
+                    {NIGERIAN_STATES.map((s: string) => (
                       <option key={s} value={s}>{s}</option>
                     ))}
                   </select>
@@ -245,35 +201,11 @@ export default function SignUpPage() {
                     <option value="">
                       {formData.state ? 'Select LGA...' : 'Select state first...'}
                     </option>
-                    {lgas.map((lga) => (
+                    {lgas.map((lga: string) => (
                       <option key={lga} value={lga}>{lga}</option>
                     ))}
                   </select>
                 </div>
-              </div>
-
-              <div>
-                <label className={labelClass}>Healthcare Facility</label>
-                <select
-                  name="facilityId"
-                  value={formData.facilityId}
-                  onChange={handleChange}
-                  className={inputClass}
-                  disabled={!formData.lga || loadingFacilities}
-                >
-                  <option value="">
-                    {!formData.lga
-                      ? 'Select an LGA first...'
-                      : loadingFacilities
-                        ? 'Loading facilities...'
-                        : facilities.length === 0
-                          ? 'No facilities in this LGA (optional)'
-                          : 'Select facility...'}
-                  </option>
-                  {facilities.map((f) => (
-                    <option key={f._id} value={f._id}>{f.name}</option>
-                  ))}
-                </select>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">

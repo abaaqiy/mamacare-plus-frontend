@@ -5,9 +5,9 @@ import {
   Clock,
   ChevronRight,
   Loader2,
-  Building2,
   CheckCircle2,
   AlertCircle,
+  MapPin,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import axiosClient from '../api/axiosClient';
@@ -36,6 +36,7 @@ type Facility = {
   city?: string;
   lga?: string;
   state?: string;
+  proximity?: 'same_lga' | 'closest_lga' | 'other_lga' | 'outside_state';
 };
 
 type WorkingDay = {
@@ -102,10 +103,6 @@ function generateSlots(start: string, end: string): string[] {
   return slots;
 }
 
-// Returns working intervals for a doctor on a given weekday.
-// - If availabilityStatus is explicitly UNAVAILABLE -> []
-// - If workingHours is configured -> use day's isAvailable/start/end
-// - If workingHours is missing/empty -> fallback to default 08:00-17:00 so legacy doctors are still bookable
 function getDoctorIntervalsForDay(
   doctor: Doctor,
   dayKey: string
@@ -115,24 +112,19 @@ function getDoctorIntervalsForDay(
   }
 
   const intervals: Array<{ start: string; end: string }> = [];
-
   const wh = doctor.workingHours;
-  const hasWorkingHours = wh && typeof wh === 'object' && !Array.isArray(wh) && Object.keys(wh).length > 0;
+  const hasWorkingHours =
+    wh && typeof wh === 'object' && !Array.isArray(wh) && Object.keys(wh).length > 0;
 
   if (hasWorkingHours) {
     const entry = wh[dayKey];
     if (entry && entry.isAvailable) {
-      intervals.push({
-        start: entry.start || '08:00',
-        end: entry.end || '17:00',
-      });
+      intervals.push({ start: entry.start || '08:00', end: entry.end || '17:00' });
     }
   } else {
-    // Legacy/empty workingHours: doctor is bookable with default hours
     intervals.push({ start: '08:00', end: '17:00' });
   }
 
-  // Legacy array shape (if present)
   if (Array.isArray(doctor.availability)) {
     doctor.availability.forEach((slot) => {
       const d = String(slot.dayOfWeek || slot.weekday || '').toLowerCase();
@@ -190,6 +182,13 @@ function extractList(resData: any): any[] {
   return [];
 }
 
+function isPastSlot(dateStr: string, timeStr: string): boolean {
+  if (!dateStr || !timeStr) return false;
+  const candidate = new Date(`${dateStr}T${timeStr}:00`);
+  if (isNaN(candidate.getTime())) return false;
+  return candidate.getTime() <= Date.now();
+}
+
 export default function BookAppointment() {
   const navigate = useNavigate();
 
@@ -201,31 +200,9 @@ export default function BookAppointment() {
     }
   }, []);
 
-  const initialAssignedFacility = useMemo<Facility | null>(() => {
-    const f = cachedUser?.facility;
-    if (f && typeof f === 'object' && (f._id || f.id)) {
-      return normalizeFacility(f);
-    }
-    if (typeof f === 'string' && f) {
-      return { _id: f, name: 'Assigned Facility' };
-    }
-    if (cachedUser?.facilityId) {
-      return {
-        _id: String(cachedUser.facilityId),
-        name: String(cachedUser.facilityName || 'Assigned Facility'),
-      };
-    }
-    return null;
-  }, [cachedUser]);
-
   const [appointmentType, setAppointmentType] = useState('');
-  const [facilityId, setFacilityId] = useState<string>(initialAssignedFacility?._id || '');
-  const [selectedFacility, setSelectedFacility] = useState<Facility | null>(
-    initialAssignedFacility
-  );
-  const [facilityLocked, setFacilityLocked] = useState<boolean>(
-    Boolean(initialAssignedFacility?._id)
-  );
+  const [facilityId, setFacilityId] = useState<string>('');
+  const [selectedFacility, setSelectedFacility] = useState<Facility | null>(null);
 
   const [state, setState] = useState<string>(String(cachedUser?.state || ''));
   const [lga, setLga] = useState<string>(String(cachedUser?.city || cachedUser?.lga || ''));
@@ -250,7 +227,7 @@ export default function BookAppointment() {
 
   const lgas: string[] = getLgasForState(state);
 
-  // 1. Hydrate /auth/me
+  // 1. Hydrate latest user from /auth/me
   useEffect(() => {
     let cancelled = false;
     axiosClient
@@ -269,10 +246,8 @@ export default function BookAppointment() {
           const fac = normalizeFacility(f);
           setFacilityId(fac._id);
           setSelectedFacility(fac);
-          setFacilityLocked(true);
         } else if (typeof f === 'string' && f) {
           setFacilityId(f);
-          setFacilityLocked(true);
         }
       })
       .catch(() => {});
@@ -282,7 +257,7 @@ export default function BookAppointment() {
     };
   }, []);
 
-  // 2. Fetch facilities list once
+  // 2. Fetch all active facilities once
   useEffect(() => {
     let cancelled = false;
     setLoadingFacilities(true);
@@ -294,14 +269,6 @@ export default function BookAppointment() {
           .map(normalizeFacility)
           .filter((f) => f._id);
         setAllFacilities(list);
-        setSelectedFacility((prev) => {
-          if (prev && prev.name && prev.name !== 'Assigned Facility') return prev;
-          if (facilityId) {
-            const match = list.find((f) => f._id === facilityId);
-            if (match) return match;
-          }
-          return prev;
-        });
       })
       .catch(() => {
         if (!cancelled) setAllFacilities([]);
@@ -313,35 +280,69 @@ export default function BookAppointment() {
     return () => {
       cancelled = true;
     };
-  }, [facilityId]);
+  }, []);
 
-  // 3. Derive facilities list filtered by State/LGA
-  const facilities = useMemo<Facility[]>(() => {
-    if (facilityLocked) return [];
-    let list = allFacilities;
+  // 3. Rank facilities strictly by LGA within patient's state
+  //    Order: same LGA -> closest LGAs (same state) -> other LGAs (same state)
+  //    Only if patient's state has zero facilities, fall back to outside_state.
+  const rankedFacilities = useMemo<Facility[]>(() => {
+    const lLower = lga.toLowerCase().trim();
+    const sLower = state.toLowerCase().trim();
+    const patientLgaList = getLgasForState(state).map((x: string) => x.toLowerCase());
+    const patientLgaIdx = lLower ? patientLgaList.indexOf(lLower) : -1;
 
-    if (state) {
-      const sLower = state.toLowerCase().trim();
-      const stateMatched = list.filter((f) => {
-        if (!f.state) return true;
-        const fState = f.state.toLowerCase().trim();
-        return fState === sLower || fState.includes(sLower) || sLower.includes(fState);
-      });
-      if (stateMatched.length > 0) list = stateMatched;
-    }
+    const enriched = allFacilities.map((f) => {
+      const fCity = (f.city || '').toLowerCase();
+      const fLga = (f.lga || '').toLowerCase();
+      const fState = (f.state || '').toLowerCase();
 
-    if (lga) {
-      const lLower = lga.toLowerCase().trim();
-      const lgaMatched = list.filter((f) => {
-        const fc = (f.city || '').toLowerCase();
-        const fl = (f.lga || '').toLowerCase();
-        return fc.includes(lLower) || fl.includes(lLower);
-      });
-      if (lgaMatched.length > 0) list = lgaMatched;
-    }
+      const sameLga = Boolean(lLower) && (fCity === lLower || fLga === lLower);
+      const sameState =
+        Boolean(sLower) &&
+        (fState === sLower || fState.includes(sLower) || sLower.includes(fState));
 
-    return list;
-  }, [allFacilities, facilityLocked, state, lga]);
+      let proximity: Facility['proximity'] = 'outside_state';
+      if (sameLga) {
+        proximity = 'same_lga';
+      } else if (sameState) {
+        // Within the patient's state: rank by distance in the LGA list (neighboring LGAs first)
+        const facLga = fLga || fCity;
+        const facIdx = patientLgaIdx >= 0 ? patientLgaList.indexOf(facLga) : -1;
+        const distance = facIdx >= 0 ? Math.abs(facIdx - patientLgaIdx) : 999;
+        // Store distance temporarily via closure sorting below
+        return { ...f, proximity: distance <= 3 ? 'closest_lga' : 'other_lga', _lgaDistance: distance } as Facility & { _lgaDistance: number };
+      }
+
+      return { ...f, proximity, _lgaDistance: 9999 } as Facility & { _lgaDistance: number };
+    });
+
+    const stateFacilities = enriched.filter((f) => f.proximity !== 'outside_state');
+    const useList = stateFacilities.length > 0 ? stateFacilities : enriched;
+
+    const order: Record<string, number> = {
+      same_lga: 0,
+      closest_lga: 1,
+      other_lga: 2,
+      outside_state: 3,
+    };
+
+    return useList
+      .sort((a: any, b: any) => {
+        const pa = order[a.proximity || 'outside_state'];
+        const pb = order[b.proximity || 'outside_state'];
+        if (pa !== pb) return pa - pb;
+        const da = a._lgaDistance ?? 9999;
+        const db = b._lgaDistance ?? 9999;
+        if (da !== db) return da - db;
+        return String(a.name).localeCompare(String(b.name));
+      })
+      .map(({ _lgaDistance, ...rest }: any) => rest as Facility);
+  }, [allFacilities, lga, state]);
+
+  const sameLgaFacilities = rankedFacilities.filter((f) => f.proximity === 'same_lga');
+  const closestLgaFacilities = rankedFacilities.filter((f) => f.proximity === 'closest_lga');
+  const otherLgaFacilities = rankedFacilities.filter((f) => f.proximity === 'other_lga');
+  const outsideStateFacilities = rankedFacilities.filter((f) => f.proximity === 'outside_state');
 
   // 4. Follow-up prior appointments
   useEffect(() => {
@@ -368,14 +369,13 @@ export default function BookAppointment() {
     const facId = facObj?._id || (typeof prior.facility === 'string' ? prior.facility : '');
     if (facId) {
       setFacilityId(facId);
-      setFacilityLocked(true);
       const match = allFacilities.find((f) => f._id === facId);
       if (facObj) setSelectedFacility(normalizeFacility(facObj));
       else if (match) setSelectedFacility(match);
     }
   };
 
-  // 5. Time slots — ONLY from doctors marked AVAILABLE and working that day (or default hours)
+  // 5. Time slots — hide slots that are already in the past on today's date
   useEffect(() => {
     if (!facilityId || !date) {
       setAvailableSlots([]);
@@ -397,7 +397,9 @@ export default function BookAppointment() {
           if (doc.user && doc.user.isActive === false) return;
           const intervals = getDoctorIntervalsForDay(doc, day);
           intervals.forEach(({ start, end }) => {
-            generateSlots(start, end).forEach((t) => slotSet.add(t));
+            generateSlots(start, end).forEach((t) => {
+              if (!isPastSlot(date, t)) slotSet.add(t);
+            });
           });
         });
 
@@ -470,18 +472,34 @@ export default function BookAppointment() {
   };
 
   const handleTimeChange = (newTime: string) => {
+    if (isPastSlot(date, newTime)) {
+      toast.error('Please pick a time later than the current time.');
+      return;
+    }
     setTime(newTime);
     setDoctorId('');
   };
 
   const handleFacilitySelect = (id: string) => {
     setFacilityId(id);
-    const match =
-      facilities.find((f) => f._id === id) || allFacilities.find((f) => f._id === id) || null;
+    const match = rankedFacilities.find((f) => f._id === id) || allFacilities.find((f) => f._id === id) || null;
     setSelectedFacility(match);
     setDate('');
     setTime('');
     setDoctorId('');
+
+    // Persist the chosen facility to the patient's profile (auto-assign)
+    if (id) {
+      axiosClient
+        .patch('/auth/profile', { facilityId: id })
+        .then((res: any) => {
+          if (res.data?.user) {
+            localStorage.setItem('mamacare_user', JSON.stringify(res.data.user));
+            window.dispatchEvent(new CustomEvent('mamacare:user-updated'));
+          }
+        })
+        .catch(() => {});
+    }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -494,6 +512,9 @@ export default function BookAppointment() {
     }
     if (!date) return toast.error('Please pick a date.');
     if (!time) return toast.error('Please pick a time slot.');
+    if (isPastSlot(date, time)) {
+      return toast.error('Selected time is in the past. Please pick a future time slot.');
+    }
     if (!doctorId) return toast.error('Please select an available doctor.');
 
     setSubmitting(true);
@@ -525,7 +546,6 @@ export default function BookAppointment() {
 
       const scheduledAt = new Date(`${date}T${time}:00`).toISOString();
 
-      // Send BOTH doctorId and healthcareWorkerId for backend compatibility
       const res = await axiosClient.post('/appointments', {
         facilityId,
         doctorId,
@@ -537,7 +557,7 @@ export default function BookAppointment() {
 
       const appt = res.data?.appointment || res.data?.data;
       const apptId = appt?._id || appt?.id || 'new';
-      toast.success('Appointment requested! Waiting for the doctor to accept.');
+      toast.success('Appointment confirmed!');
       navigate(`/patient/booking-confirmed/${apptId}`);
     } catch (err: any) {
       toast.error(err.response?.data?.message || 'Could not book appointment.');
@@ -627,83 +647,58 @@ export default function BookAppointment() {
           </div>
         )}
 
-        {/* 2. FACILITY */}
+        {/* 2. FACILITY (grouped by LGA: same LGA -> closest LGAs -> other LGAs in state) */}
         <div>
           <label className="block text-sm font-semibold text-[#004D40] mb-2">
             2. Facility
           </label>
 
-          {facilityLocked && selectedFacility ? (
-            <div className="flex items-center justify-between gap-3 bg-[#E6F4F1] border border-[#00765d]/20 rounded-xl px-4 py-3">
-              <div className="flex items-center gap-3 min-w-0">
-                <span className="w-9 h-9 rounded-lg bg-white flex items-center justify-center text-[#00765d] shrink-0">
-                  <Building2 size={18} />
-                </span>
-                <div className="min-w-0">
-                  <p className="text-sm font-semibold text-[#004D40] truncate">
-                    {selectedFacility.name}
-                  </p>
-                  <p className="text-xs text-gray-500 truncate">
-                    Auto-filled from your sign-up details
-                    {selectedFacility.addressText ? ` · ${selectedFacility.addressText}` : ''}
-                  </p>
-                </div>
+          <div className="space-y-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-medium text-gray-600 mb-1">State</label>
+                <select
+                  value={state}
+                  onChange={(e) => {
+                    setState(e.target.value);
+                    setLga('');
+                    setFacilityId('');
+                    setSelectedFacility(null);
+                  }}
+                  className={inputClass}
+                >
+                  <option value="">Select state...</option>
+                  {NIGERIAN_STATES.map((s: string) => (
+                    <option key={s} value={s}>{s}</option>
+                  ))}
+                </select>
               </div>
-              <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#00765d] shrink-0">
-                <CheckCircle2 size={14} /> Assigned
-              </span>
+              <div>
+                <label className="block text-xs font-medium text-gray-600 mb-1">LGA</label>
+                <select
+                  value={lga}
+                  onChange={(e) => {
+                    setLga(e.target.value);
+                    setFacilityId('');
+                    setSelectedFacility(null);
+                  }}
+                  disabled={!state}
+                  className={inputClass}
+                >
+                  <option value="">
+                    {state ? 'Select LGA...' : 'Select state first...'}
+                  </option>
+                  {lgas.map((item: string) => (
+                    <option key={item} value={item}>{item}</option>
+                  ))}
+                </select>
+              </div>
             </div>
-          ) : facilityLocked && facilityId ? (
-            <div className="flex items-center justify-between bg-[#E6F4F1] border border-[#00765d]/20 rounded-xl px-4 py-3">
-              <div className="flex items-center gap-2 text-sm font-semibold text-[#004D40]">
-                <Building2 size={18} className="text-[#00765d]" />
-                Loading assigned facility...
-              </div>
-              <Loader2 size={16} className="animate-spin text-[#00765d]" />
-            </div>
-          ) : (
-            <div className="space-y-3">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-xs font-medium text-gray-600 mb-1">State</label>
-                  <select
-                    value={state}
-                    onChange={(e) => {
-                      setState(e.target.value);
-                      setLga('');
-                      setFacilityId('');
-                      setSelectedFacility(null);
-                    }}
-                    className={inputClass}
-                  >
-                    <option value="">Select state...</option>
-                    {NIGERIAN_STATES.map((s: string) => (
-                      <option key={s} value={s}>{s}</option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-gray-600 mb-1">LGA</label>
-                  <select
-                    value={lga}
-                    onChange={(e) => {
-                      setLga(e.target.value);
-                      setFacilityId('');
-                      setSelectedFacility(null);
-                    }}
-                    disabled={!state}
-                    className={inputClass}
-                  >
-                    <option value="">
-                      {state ? 'Select LGA...' : 'Select state first...'}
-                    </option>
-                    {lgas.map((item: string) => (
-                      <option key={item} value={item}>{item}</option>
-                    ))}
-                  </select>
-                </div>
-              </div>
 
+            <div>
+              <label className="block text-xs font-medium text-gray-600 mb-1">
+                Choose a healthcare facility
+              </label>
               <select
                 value={facilityId}
                 onChange={(e) => handleFacilitySelect(e.target.value)}
@@ -716,18 +711,72 @@ export default function BookAppointment() {
                     ? 'Select a state first...'
                     : loadingFacilities
                       ? 'Loading facilities...'
-                      : facilities.length === 0
-                        ? 'No facilities available in this area'
+                      : rankedFacilities.length === 0
+                        ? 'No facilities available'
                         : 'Select facility...'}
                 </option>
-                {facilities.map((f) => (
-                  <option key={f._id} value={f._id}>
-                    {f.name}{f.addressText ? ` — ${f.addressText}` : ''}
-                  </option>
-                ))}
+
+                {sameLgaFacilities.length > 0 && (
+                  <optgroup label={`Your LGA (${lga})`}>
+                    {sameLgaFacilities.map((f) => (
+                      <option key={f._id} value={f._id}>
+                        {f.name}{f.addressText ? ` — ${f.addressText}` : ''}
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
+
+                {closestLgaFacilities.length > 0 && (
+                  <optgroup label={`Closest to your LGA (${lga})`}>
+                    {closestLgaFacilities.map((f) => (
+                      <option key={f._id} value={f._id}>
+                        {f.name}{f.addressText ? ` — ${f.addressText}` : ''}
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
+
+                {otherLgaFacilities.length > 0 && (
+                  <optgroup label={`Other LGAs in ${state}`}>
+                    {otherLgaFacilities.map((f) => (
+                      <option key={f._id} value={f._id}>
+                        {f.name}{f.addressText ? ` — ${f.addressText}` : ''}
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
+
+                {outsideStateFacilities.length > 0 && (
+                  <optgroup label="Other facilities (outside your state)">
+                    {outsideStateFacilities.map((f) => (
+                      <option key={f._id} value={f._id}>
+                        {f.name}{f.addressText ? ` — ${f.addressText}` : ''}
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
               </select>
+
+              {selectedFacility && (
+                <div className="mt-2 bg-[#E6F4F1] border border-[#00765d]/20 rounded-lg px-3 py-2 flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <MapPin size={14} className="text-[#00765d] shrink-0" />
+                    <span className="text-xs font-semibold text-[#004D40] truncate">
+                      {selectedFacility.name}
+                      {selectedFacility.proximity === 'same_lga'
+                        ? ' · Your LGA'
+                        : selectedFacility.proximity === 'closest_lga'
+                          ? ' · Closest to your LGA'
+                          : selectedFacility.proximity === 'other_lga'
+                            ? ' · Other LGA in your state'
+                            : ' · Outside your state'}
+                    </span>
+                  </div>
+                  <CheckCircle2 size={14} className="text-[#00765d] shrink-0" />
+                </div>
+              )}
             </div>
-          )}
+          </div>
         </div>
 
         {/* 3. DATE */}
@@ -768,7 +817,7 @@ export default function BookAppointment() {
             </p>
           ) : availableSlots.length === 0 ? (
             <div className="flex items-center gap-2 text-xs text-[#E29A6A] bg-[#FFF7F0] rounded-lg px-3 py-2">
-              <AlertCircle size={14} /> No doctors are available on this date. Try another day.
+              <AlertCircle size={14} /> No available time slots for this date. Try another day.
             </div>
           ) : (
             <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 gap-2">
