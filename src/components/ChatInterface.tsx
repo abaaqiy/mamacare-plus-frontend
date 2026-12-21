@@ -29,17 +29,34 @@ export default function ChatInterface() {
   const currentUserId = currentUser?.id ? String(currentUser.id) : null;
   const isPatient = currentUser?.role === 'MOTHER';
 
+  // Resolve the partner's display name:
+  // - Patient sees the doctor as "Dr. <Full Name>"
+  // - Doctor sees the patient's full name
   const getChatPartnerName = (conv: any) => {
-    if (isPatient) return `Dr. ${conv.healthcareWorker?.user?.fullName || 'Doctor'}`;
-    return conv.mother?.fullName || 'Patient';
+    if (!conv) return 'User';
+    if (isPatient) {
+      const docName =
+        conv.healthcareWorker?.user?.fullName ||
+        conv.healthcareWorker?.fullName ||
+        'Doctor';
+      const clean = String(docName).replace(/^dr\.?\s+/i, '');
+      return `Dr. ${clean}`;
+    }
+    const patientName =
+      conv.mother?.fullName ||
+      conv.patient?.fullName ||
+      conv.motherName ||
+      (typeof conv.mother === 'string' ? '' : '') ||
+      'Patient';
+    return patientName;
   };
 
   const getChatPartnerPhone = (conv: any): string | null => {
     if (!conv) return null;
     if (isPatient) {
-      return conv.healthcareWorker?.user?.phone || null;
+      return conv.healthcareWorker?.user?.phone || conv.healthcareWorker?.phone || null;
     }
-    return conv.mother?.phone || null;
+    return conv.mother?.phone || conv.patient?.phone || null;
   };
 
   const getPartnerId = (conv: any): string | null => {
@@ -72,7 +89,9 @@ export default function ChatInterface() {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
-  useEffect(() => { fetchConversations(); }, []);
+  useEffect(() => {
+    fetchConversations();
+  }, []);
 
   const fetchConversations = async () => {
     setIsLoadingChats(true);
@@ -80,7 +99,9 @@ export default function ChatInterface() {
       const data = await getMyConversations();
       const convs = data.conversations || [];
       setConversations(convs);
-      if (convs.length > 0 && window.innerWidth >= 768) handleSelectConversation(convs[0]);
+      if (convs.length > 0 && window.innerWidth >= 768) {
+        handleSelectConversation(convs[0]);
+      }
     } catch (error) {
       console.error('Failed to fetch conversations', error);
     } finally {
@@ -121,15 +142,25 @@ export default function ChatInterface() {
     const handlePresenceUpdate = ({ userId, isOnline }: { userId: string; isOnline: boolean }) => {
       setOnlineUsers((prev) => {
         const next = new Set(prev);
-        if (isOnline) next.add(String(userId)); else next.delete(String(userId));
+        if (isOnline) next.add(String(userId));
+        else next.delete(String(userId));
         return next;
       });
     };
-    const handleTypingUpdate = ({ conversationId, userId, isTyping }: { conversationId: string; userId: string; isTyping: boolean; }) => {
+    const handleTypingUpdate = ({
+      conversationId,
+      userId,
+      isTyping,
+    }: {
+      conversationId: string;
+      userId: string;
+      isTyping: boolean;
+    }) => {
       if (String(conversationId) !== String(activeConversation?._id ?? '')) return;
       setTypingUsers((prev) => {
         const next = new Set(prev);
-        if (isTyping) next.add(String(userId)); else next.delete(String(userId));
+        if (isTyping) next.add(String(userId));
+        else next.delete(String(userId));
         return next;
       });
     };
@@ -152,12 +183,15 @@ export default function ChatInterface() {
     if (!activeConversation?._id || !socket) return;
     const conversationId = String(activeConversation._id);
     const joinRoom = () => socket.emit('conversation:join', { conversationId });
-    if (socket.connected) joinRoom(); else socket.once('connect', joinRoom);
+    if (socket.connected) joinRoom();
+    else socket.once('connect', joinRoom);
     const interval = setInterval(async () => {
       try {
         const data = await getConversationMessages(conversationId);
         setMessages(data.messages || []);
-      } catch {}
+      } catch {
+        // ignore polling errors
+      }
     }, 10000);
     return () => {
       if (socket.connected) socket.emit('conversation:leave', { conversationId });
@@ -190,7 +224,9 @@ export default function ChatInterface() {
     e.preventDefault();
     if (!newMessage.trim() || !activeConversation) return;
     const socket = getSocket();
-    if (socket && socket.connected) socket.emit('typing:stop', { conversationId: String(activeConversation._id) });
+    if (socket && socket.connected) {
+      socket.emit('typing:stop', { conversationId: String(activeConversation._id) });
+    }
     isTypingRef.current = false;
     setIsSending(true);
     try {
@@ -213,7 +249,6 @@ export default function ChatInterface() {
     }
   };
 
-  // ---- WHATSAPP (WORKS FOR BOTH PATIENT & HEALTH WORKER) ----
   const partnerPhone = activeConversation ? getChatPartnerPhone(activeConversation) : null;
   const partnerName = activeConversation ? getChatPartnerName(activeConversation) : '';
 
@@ -264,6 +299,7 @@ export default function ChatInterface() {
                 const pid = getPartnerId(chat);
                 const online = !!pid && onlineUsers.has(pid) && pid !== currentUserId;
                 const isActive = activeConversation?._id === chat._id;
+                const name = getChatPartnerName(chat);
                 return (
                   <div
                     key={chat._id}
@@ -277,7 +313,7 @@ export default function ChatInterface() {
                     <div className="flex justify-between items-center mb-1">
                       <div className="flex items-center gap-2 min-w-0">
                         <span className="font-semibold text-gray-800 text-sm truncate">
-                          {getChatPartnerName(chat)}
+                          {name}
                         </span>
                         {online && <span className="w-2 h-2 bg-green-500 rounded-full shrink-0" />}
                       </div>
@@ -310,7 +346,7 @@ export default function ChatInterface() {
                 </button>
                 <div className="relative shrink-0">
                   <div className="w-10 h-10 bg-[#E6F4F1] text-[#00765d] rounded-full flex items-center justify-center font-bold">
-                    {getChatPartnerName(activeConversation).charAt(0)}
+                    {getChatPartnerName(activeConversation).charAt(0).toUpperCase()}
                   </div>
                   {partnerIsOnline && (
                     <span className="absolute bottom-0 right-0 w-3 h-3 bg-green-500 rounded-full border-2 border-white shadow-sm" />
@@ -323,7 +359,11 @@ export default function ChatInterface() {
                   <p className="text-xs text-gray-500 h-4">
                     {partnerIsTyping ? (
                       <span className="text-[#00765d] font-medium">typing…</span>
-                    ) : partnerIsOnline ? 'Online' : partnerPhone || 'Offline'}
+                    ) : partnerIsOnline ? (
+                      'Online'
+                    ) : (
+                      partnerPhone || 'Offline'
+                    )}
                   </p>
                 </div>
                 {showWhatsApp && (
@@ -354,38 +394,60 @@ export default function ChatInterface() {
                 ) : (
                   messages.map((msg, index) => {
                     const isMe = msg.sender?._id === currentUser?.id || msg.sender === currentUser?.id;
+                    const senderName = isMe
+                      ? currentUser?.fullName || 'You'
+                      : getChatPartnerName(activeConversation);
                     return (
-                      <div key={msg._id || index} className={`group flex flex-col ${isMe ? 'items-end' : 'items-start'}`}>
+                      <div
+                        key={msg._id || index}
+                        className={`group flex flex-col ${isMe ? 'items-end' : 'items-start'}`}
+                      >
                         <div className={`relative max-w-[85%] md:max-w-[75%] ${isMe ? 'ml-auto' : ''}`}>
                           {msg.replyTo && (
-                            <div className={`relative mb-1 mx-1 text-xs rounded-lg overflow-hidden border-l-4 shadow-sm ${
-                              isMe
-                                ? 'bg-[#004d3d] border-[#66a896] text-white/90'
-                                : 'bg-white border-[#00765d] text-gray-700'
-                            }`}>
+                            <div
+                              className={`relative mb-1 mx-1 text-xs rounded-lg overflow-hidden border-l-4 shadow-sm ${
+                                isMe
+                                  ? 'bg-[#004d3d] border-[#66a896] text-white/90'
+                                  : 'bg-white border-[#00765d] text-gray-700'
+                              }`}
+                            >
                               <div className="px-3 py-1.5 opacity-90">
-                                <p className={`font-semibold text-[11px] mb-0.5 ${isMe ? 'text-[#a3e2cf]' : 'text-[#00765d]'}`}>
+                                <p
+                                  className={`font-semibold text-[11px] mb-0.5 ${
+                                    isMe ? 'text-[#a3e2cf]' : 'text-[#00765d]'
+                                  }`}
+                                >
                                   {msg.replyTo.sender?.fullName || 'Message'}
                                 </p>
                                 <p className="line-clamp-2 leading-tight">{msg.replyTo.body}</p>
                               </div>
                             </div>
                           )}
-                          <div className={`p-2 px-3 shadow-sm relative ${
-                            isMe
-                              ? 'bg-[#00765d] text-white rounded-2xl rounded-tr-sm'
-                              : 'bg-white text-gray-800 rounded-2xl rounded-tl-sm'
-                          }`}>
+                          <div
+                            className={`p-2 px-3 shadow-sm relative ${
+                              isMe
+                                ? 'bg-[#00765d] text-white rounded-2xl rounded-tr-sm'
+                                : 'bg-white text-gray-800 rounded-2xl rounded-tl-sm'
+                            }`}
+                          >
                             <p className="text-[15px] leading-snug break-words pb-3">{msg.body}</p>
-                            <span className={`absolute bottom-1 right-2 text-[10px] ${
-                              isMe ? 'text-[#a3e2cf]' : 'text-gray-400'
-                            }`}>
-                              {new Date(msg.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                            <span
+                              className={`absolute bottom-1 right-2 text-[10px] ${
+                                isMe ? 'text-[#a3e2cf]' : 'text-gray-400'
+                              }`}
+                            >
+                              {new Date(msg.createdAt).toLocaleTimeString([], {
+                                hour: '2-digit',
+                                minute: '2-digit',
+                              })}
                             </span>
                           </div>
                           <button
                             type="button"
-                            onClick={() => { setReplyTo(msg); inputRef.current?.focus(); }}
+                            onClick={() => {
+                              setReplyTo(msg);
+                              inputRef.current?.focus();
+                            }}
                             className={`absolute top-1/2 -translate-y-1/2 ${
                               isMe ? '-left-10' : '-right-10'
                             } opacity-0 group-hover:opacity-100 transition-opacity p-1.5 text-gray-500 hover:text-[#00765d] bg-white/80 rounded-full shadow-sm`}
@@ -394,6 +456,10 @@ export default function ChatInterface() {
                             <Reply size={14} />
                           </button>
                         </div>
+                        {/* Show sender name on incoming messages when doctor is viewing */}
+                        {!isMe && !isPatient && (
+                          <span className="text-[11px] text-gray-400 mt-1 ml-1">{senderName}</span>
+                        )}
                       </div>
                     );
                   })
@@ -465,14 +531,36 @@ export default function ChatInterface() {
               </button>
             </div>
             <div className="space-y-1">
-              <div><span className="text-gray-400">socket.connected:</span> <span className={socketConnected ? 'text-green-400' : 'text-red-400'}>{String(socketConnected)}</span></div>
+              <div>
+                <span className="text-gray-400">socket.connected:</span>{' '}
+                <span className={socketConnected ? 'text-green-400' : 'text-red-400'}>
+                  {String(socketConnected)}
+                </span>
+              </div>
               <div><span className="text-gray-400">my user id:</span> {currentUserId || 'null'}</div>
               <div><span className="text-gray-400">partner id:</span> {partnerId || 'null'}</div>
+              <div><span className="text-gray-400">partner name:</span> {partnerName || 'null'}</div>
               <div><span className="text-gray-400">partner phone:</span> {partnerPhone || 'null'}</div>
-              <div><span className="text-gray-400">onlineUsers ({onlineUsers.size}):</span> {[...onlineUsers].join(', ') || '—'}</div>
-              <div><span className="text-gray-400">typingUsers ({typingUsers.size}):</span> {[...typingUsers].join(', ') || '—'}</div>
-              <div><span className="text-gray-400">partnerIsOnline:</span> <span className={partnerIsOnline ? 'text-green-400' : 'text-red-400'}>{String(partnerIsOnline)}</span></div>
-              <div><span className="text-gray-400">partnerIsTyping:</span> <span className={partnerIsTyping ? 'text-green-400' : 'text-red-400'}>{String(partnerIsTyping)}</span></div>
+              <div>
+                <span className="text-gray-400">onlineUsers ({onlineUsers.size}):</span>{' '}
+                {[...onlineUsers].join(', ') || '—'}
+              </div>
+              <div>
+                <span className="text-gray-400">typingUsers ({typingUsers.size}):</span>{' '}
+                {[...typingUsers].join(', ') || '—'}
+              </div>
+              <div>
+                <span className="text-gray-400">partnerIsOnline:</span>{' '}
+                <span className={partnerIsOnline ? 'text-green-400' : 'text-red-400'}>
+                  {String(partnerIsOnline)}
+                </span>
+              </div>
+              <div>
+                <span className="text-gray-400">partnerIsTyping:</span>{' '}
+                <span className={partnerIsTyping ? 'text-green-400' : 'text-red-400'}>
+                  {String(partnerIsTyping)}
+                </span>
+              </div>
             </div>
           </div>
         )}
