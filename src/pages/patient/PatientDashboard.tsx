@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Calendar,
@@ -10,6 +10,7 @@ import {
   Bell,
   XCircle,
   CheckCircle2,
+  RefreshCw,
 } from 'lucide-react';
 import axiosClient from '../../api/axiosClient';
 import { toast } from 'sonner';
@@ -26,8 +27,12 @@ type Appointment = {
   status: string;
   reason?: string;
   doctor?: { fullName?: string; specialty?: string; user?: { fullName?: string } };
-  healthcareWorker?: { user?: { fullName?: string; specialty?: string } };
-  facility?: { name?: string };
+  healthcareWorker?: {
+    specialty?: string;
+    availabilityStatus?: string;
+    user?: { fullName?: string; phone?: string };
+  };
+  facility?: { name?: string; address?: string; city?: string; state?: string };
 };
 
 type FollowUp = {
@@ -43,6 +48,8 @@ export default function PatientDashboard() {
   const [appointments, setAppointments] = useState<Appointment[]>([]);
   const [followUps, setFollowUps] = useState<FollowUp[]>([]);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [lastUpdated, setLastUpdated] = useState<Date>(new Date());
   const [latestGestationalAge, setLatestGestationalAge] = useState<number | null>(null);
   const [showPromptModal, setShowPromptModal] = useState(false);
 
@@ -64,34 +71,17 @@ export default function PatientDashboard() {
 
   const onboardingComplete = Boolean(user?.onboardingComplete || onboardingRaw?.onboardingComplete);
 
-  useEffect(() => {
-    if (!onboardingComplete) {
-      const dismissed = sessionStorage.getItem('mamacare_onboarding_modal_dismissed');
-      if (!dismissed) setShowPromptModal(true);
-    }
-  }, [onboardingComplete]);
+  const fetchDashboardData = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true);
+    else setRefreshing(true);
 
-  useEffect(() => {
-    const refresh = () => {
-      try {
-        const updated = JSON.parse(localStorage.getItem('mamacare_user') || '{}');
-        const raw = localStorage.getItem('mamacare_onboarding_data');
-        const onboarding = raw ? JSON.parse(raw) : {};
-        setUser({ ...updated, ...onboarding });
-      } catch {
-        // ignore
-      }
-    };
-    window.addEventListener('mamacare:user-updated', refresh);
-    return () => window.removeEventListener('mamacare:user-updated', refresh);
-  }, []);
+    try {
+      const [apptRes, followRes, recRes] = await Promise.allSettled([
+        axiosClient.get('/appointments/my-appointments'),
+        axiosClient.get('/follow-ups/mother'),
+        axiosClient.get('/maternal-records/my-records'),
+      ]);
 
-  useEffect(() => {
-    Promise.allSettled([
-      axiosClient.get('/appointments/my-appointments'),
-      axiosClient.get('/follow-ups/mother'),
-      axiosClient.get('/maternal-records/my-records'),
-    ]).then(([apptRes, followRes, recRes]) => {
       if (apptRes.status === 'fulfilled') {
         const list = apptRes.value.data?.appointments || apptRes.value.data?.data || [];
         setAppointments(Array.isArray(list) ? list : []);
@@ -107,9 +97,53 @@ export default function PatientDashboard() {
           if (!isNaN(parsed)) setLatestGestationalAge(parsed);
         }
       }
+
+      setLastUpdated(new Date());
+    } finally {
       setLoading(false);
-    });
+      setRefreshing(false);
+    }
   }, []);
+
+  // Initial fetch + auto-refresh every 15 seconds so doctor updates appear
+  useEffect(() => {
+    fetchDashboardData(false);
+
+    const interval = setInterval(() => {
+      fetchDashboardData(true);
+    }, 15000);
+
+    const onFocus = () => fetchDashboardData(true);
+    const onUserUpdated = () => {
+      try {
+        const updated = JSON.parse(localStorage.getItem('mamacare_user') || '{}');
+        const raw = localStorage.getItem('mamacare_onboarding_data');
+        const onboarding = raw ? JSON.parse(raw) : {};
+        setUser({ ...updated, ...onboarding });
+      } catch {
+        // ignore
+      }
+      fetchDashboardData(true);
+    };
+
+    window.addEventListener('focus', onFocus);
+    window.addEventListener('mamacare:user-updated', onUserUpdated);
+    window.addEventListener('storage', onUserUpdated);
+
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener('focus', onFocus);
+      window.removeEventListener('mamacare:user-updated', onUserUpdated);
+      window.removeEventListener('storage', onUserUpdated);
+    };
+  }, [fetchDashboardData]);
+
+  useEffect(() => {
+    if (!onboardingComplete) {
+      const dismissed = sessionStorage.getItem('mamacare_onboarding_modal_dismissed');
+      if (!dismissed) setShowPromptModal(true);
+    }
+  }, [onboardingComplete]);
 
   const getDate = (a: Appointment) => a.scheduledAt || a.appointmentDate || a.date || '';
 
@@ -124,6 +158,9 @@ export default function PatientDashboard() {
     a?.doctor?.fullName ||
     a?.doctor?.user?.fullName ||
     '';
+
+  const getDoctorSpecialty = (a?: Appointment) =>
+    a?.healthcareWorker?.specialty || a?.doctor?.specialty || '';
 
   const weeksPregnant =
     latestGestationalAge ||
@@ -209,6 +246,7 @@ export default function PatientDashboard() {
         }}
         onComplete={() => {
           setShowPromptModal(false);
+          fetchDashboardData(true);
         }}
       />
 
@@ -257,6 +295,15 @@ export default function PatientDashboard() {
             >
               Book appointment
             </button>
+            <button
+              onClick={() => fetchDashboardData(true)}
+              disabled={refreshing}
+              className="inline-flex items-center gap-1.5 px-3 py-2 bg-white/70 hover:bg-white rounded-lg text-xs font-semibold text-[#004D40] transition-all disabled:opacity-60"
+              title={`Last updated ${lastUpdated.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}`}
+            >
+              <RefreshCw size={13} className={refreshing ? 'animate-spin' : ''} />
+              {refreshing ? 'Refreshing...' : 'Refresh'}
+            </button>
           </div>
         </div>
 
@@ -284,7 +331,6 @@ export default function PatientDashboard() {
       <div>
         <h2 className="text-lg font-bold text-[#004D40] mb-3">Your care schedule</h2>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {/* Next appointment */}
           <div className="bg-white rounded-2xl border border-[#E6F4F1] p-5">
             <div className="flex items-center gap-2 mb-3">
               <Calendar size={18} className="text-[#00765d]" />
@@ -307,10 +353,20 @@ export default function PatientDashboard() {
                     : ''}
                 </p>
                 {getDoctorName(nextAppointment) && (
-                  <p className="text-xs text-gray-500">Dr. {getDoctorName(nextAppointment)}</p>
+                  <p className="text-xs text-gray-500">
+                    Dr. {getDoctorName(nextAppointment)}
+                    {getDoctorSpecialty(nextAppointment)
+                      ? ` · ${getDoctorSpecialty(nextAppointment)}`
+                      : ''}
+                  </p>
                 )}
                 {nextAppointment.facility?.name && (
-                  <p className="text-xs text-gray-500">{nextAppointment.facility.name}</p>
+                  <p className="text-xs text-gray-500">
+                    {nextAppointment.facility.name}
+                    {nextAppointment.facility.city
+                      ? ` · ${nextAppointment.facility.city}`
+                      : ''}
+                  </p>
                 )}
               </div>
             ) : (
@@ -318,7 +374,6 @@ export default function PatientDashboard() {
             )}
           </div>
 
-          {/* Care reminders */}
           <div className="bg-white rounded-2xl border border-[#E6F4F1] p-5">
             <div className="flex items-center gap-2 mb-3">
               <Bell size={18} className="text-[#00765d]" />
@@ -432,6 +487,9 @@ export default function PatientDashboard() {
                     {formatTime(getDate(a)) ? ` · ${formatTime(getDate(a))}` : ''}
                     {getDoctorName(a) ? ` · Dr. ${getDoctorName(a)}` : ''}
                   </p>
+                  {a.facility?.name && (
+                    <p className="text-xs text-gray-400 mt-0.5">{a.facility.name}</p>
+                  )}
                 </div>
                 <div className="flex items-center gap-3">
                   {badgeFor(a.status)}

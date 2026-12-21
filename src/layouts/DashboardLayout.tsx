@@ -10,7 +10,13 @@ import { getWorkerAppointments } from '../api/appointments';
 import { disconnectSocket } from '../api/socket';
 import { useInactivityTimeout } from '../hooks/useInactivityTimeout';
 
-type StoredUser = { fullName?: string; role?: string; [key: string]: any };
+type StoredUser = {
+  fullName?: string;
+  role?: string;
+  professionalRole?: string;
+  specialty?: string;
+  [key: string]: any;
+};
 
 const SEARCHABLE_ROUTES = [
   '/admin', '/admin/facilities', '/admin/workers', '/admin/patients', '/admin/appointments',
@@ -36,7 +42,11 @@ export default function DashboardLayout() {
     try {
       const raw = localStorage.getItem('mamacare_user');
       const parsed = raw ? JSON.parse(raw) : {};
-      return { fullName: parsed.fullName || 'User', role: parsed.role || 'HEALTH_WORKER' };
+      return {
+        ...parsed,
+        fullName: parsed.fullName || 'User',
+        role: parsed.role || 'HEALTH_WORKER',
+      };
     } catch {
       return { fullName: 'User', role: 'HEALTH_WORKER' };
     }
@@ -47,7 +57,11 @@ export default function DashboardLayout() {
       try {
         const raw = localStorage.getItem('mamacare_user');
         const parsed = raw ? JSON.parse(raw) : {};
-        setUser({ fullName: parsed.fullName || 'User', role: parsed.role || 'HEALTH_WORKER' });
+        setUser({
+          ...parsed,
+          fullName: parsed.fullName || 'User',
+          role: parsed.role || 'HEALTH_WORKER',
+        });
       } catch {
         setUser({ fullName: 'User', role: 'HEALTH_WORKER' });
       }
@@ -63,6 +77,19 @@ export default function DashboardLayout() {
   const isAdmin = user.role === 'ADMIN';
   const isFacilityAdmin = user.role === 'FACILITY_ADMIN';
   const isWorker = user.role === 'HEALTH_WORKER';
+
+  // Display the exact role for healthcare workers (e.g. DOCTOR)
+  const workerRoleLabel = (() => {
+    const rawRole = String(user.professionalRole || '').trim();
+    if (rawRole) return rawRole.replace(/_/g, ' ').toUpperCase();
+    return 'DOCTOR';
+  })();
+
+  const roleLabel = isAdmin
+    ? 'SYSTEM ADMIN'
+    : isFacilityAdmin
+    ? 'FACILITY ADMIN'
+    : workerRoleLabel;
 
   const handleSearchChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const value = e.target.value;
@@ -112,7 +139,7 @@ export default function DashboardLayout() {
           .filter((apt: any) => apt.status === 'ASSIGNED')
           .map((apt: any) => ({
             id: apt._id,
-            message: `${apt.mother?.fullName || 'A patient'} has been assigned to you.`,
+            message: `${apt.mother?.fullName || 'A patient'} has been booked with you.`,
           }));
         setNotifications(notifs);
       } catch (error) {
@@ -235,7 +262,7 @@ export default function DashboardLayout() {
                 {isAdmin && <ShieldCheck size={16} className="text-orange-500" />}
               </div>
               <p className="text-[10px] text-gray-500 uppercase tracking-wide">
-                {isAdmin ? 'SYSTEM ADMIN' : isFacilityAdmin ? 'FACILITY ADMIN' : 'HEALTHCARE WORKER'}
+                {roleLabel}
               </p>
             </div>
             <div
