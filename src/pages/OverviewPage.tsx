@@ -72,11 +72,13 @@ export default function OverviewPage() {
     return 'Good evening';
   })();
 
-  // Format as "Dr. XYZ" without duplicating "Dr." if already present
+  // Extract only the first name and prefix with "Dr."
   const formattedDoctorName = (() => {
     const raw = (doctorName || '').trim();
-    if (!raw) return 'Dr. Doctor';
-    return /^dr\.?\s/i.test(raw) ? raw : `Dr. ${raw}`;
+    if (!raw) return 'Doctor';
+    const withoutTitle = raw.replace(/^dr\.?\s+/i, '');
+    const firstName = withoutTitle.split(/\s+/)[0] || 'Doctor';
+    return `Dr. ${firstName}`;
   })();
 
   const statusBadge = (status: string) => {
