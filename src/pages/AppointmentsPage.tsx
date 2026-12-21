@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
-import { Calendar, Clock, Loader2, X, FileText, MessageCircle } from 'lucide-react';
+import { Calendar, Clock, Loader2, X, FileText, MessageCircle, Check, XCircle } from 'lucide-react';
 import { toast } from 'sonner';
 import { getWorkerAppointments, updateAppointmentStatus, createFollowUp } from '../api/appointments';
 import { createRecord } from '../api/records';
@@ -43,8 +43,12 @@ export default function AppointmentsPage() {
   const handleStatusUpdate = async (id: string, newStatus: string) => {
     try {
       await updateAppointmentStatus(id, newStatus);
-      setAppointments((prev) => prev.map((apt) => (apt._id === id ? { ...apt, status: newStatus } : apt)));
-      toast.success(`Marked as ${newStatus.toLowerCase()}`);
+      setAppointments((prev) =>
+        prev.map((apt) => (apt._id === id ? { ...apt, status: newStatus } : apt))
+      );
+      if (newStatus === 'ACCEPTED') toast.success('Appointment accepted');
+      else if (newStatus === 'REJECTED') toast.success('Appointment rejected');
+      else toast.success(`Marked as ${newStatus.toLowerCase()}`);
     } catch (error: any) {
       toast.error(error.response?.data?.message || 'Failed to update');
     }
@@ -103,7 +107,6 @@ export default function AppointmentsPage() {
     }
   };
 
-  // ---- WHATSAPP REMINDER (fetches apt.mother.phone) ----
   const handleWhatsAppReminder = (apt: any) => {
     const phone = apt.mother?.phone;
     if (!phone) {
@@ -123,13 +126,12 @@ export default function AppointmentsPage() {
     const message = `Hello ${patientName}, this is a friendly reminder from ${facilityName}. You have an appointment scheduled for ${dateStr} at ${timeStr}.\n\nPlease reply if you need to reschedule or have any questions.\n\nThank you,\nMamaCare+`;
 
     const opened = openWhatsApp(phone, message);
-    if (!opened) {
-      toast.error('Invalid phone number for WhatsApp.');
-    }
+    if (!opened) toast.error('Invalid phone number for WhatsApp.');
   };
 
   const getStatusLabel = (status: string) => {
     switch (status) {
+      case 'PENDING': return 'Pending';
       case 'ASSIGNED':
       case 'ACCEPTED': return 'Scheduled';
       case 'REJECTED': return 'Rejected';
@@ -142,6 +144,7 @@ export default function AppointmentsPage() {
 
   const getStatusBadge = (status: string) => {
     const styles: Record<string, string> = {
+      PENDING: 'bg-orange-100 text-orange-700',
       ASSIGNED: 'bg-green-100 text-green-700',
       ACCEPTED: 'bg-green-100 text-green-700',
       REJECTED: 'bg-red-100 text-red-700',
@@ -162,7 +165,7 @@ export default function AppointmentsPage() {
       (apt.reason || '').toLowerCase().includes(searchQuery)
   );
   const scheduleList = filteredBySearch.filter((a) =>
-    ['ASSIGNED', 'ACCEPTED', 'ATTENDED', 'MISSED', 'CANCELLED', 'REJECTED'].includes(a.status)
+    ['PENDING', 'ASSIGNED', 'ACCEPTED', 'ATTENDED', 'MISSED', 'CANCELLED', 'REJECTED'].includes(a.status)
   );
 
   return (
@@ -170,7 +173,7 @@ export default function AppointmentsPage() {
       <div>
         <h1 className="text-xl md:text-2xl font-bold text-gray-800">My Appointments</h1>
         <p className="text-sm text-gray-500 mt-1">
-          Appointments assigned to you by your facility — confirmed automatically.
+          Accept or reject new booking requests, and finalise outcomes for scheduled visits.
         </p>
       </div>
 
@@ -187,7 +190,7 @@ export default function AppointmentsPage() {
           </div>
         ) : scheduleList.length === 0 ? (
           <div className="p-12 text-center text-gray-500">
-            No appointments assigned to you yet.
+            No appointments yet.
           </div>
         ) : (
           <div className="overflow-x-auto">
@@ -232,6 +235,23 @@ export default function AppointmentsPage() {
                     <td className="px-4 md:px-6 py-4">{getStatusBadge(apt.status)}</td>
                     <td className="px-4 md:px-6 py-4 text-right whitespace-nowrap">
                       <div className="flex justify-end items-center gap-2 flex-wrap">
+                        {apt.status === 'PENDING' && (
+                          <>
+                            <button
+                              onClick={() => handleStatusUpdate(apt._id, 'ACCEPTED')}
+                              className="text-xs bg-green-50 text-green-700 px-3 py-1.5 rounded-lg font-bold hover:bg-green-100 inline-flex items-center gap-1"
+                            >
+                              <Check size={14} /> Accept
+                            </button>
+                            <button
+                              onClick={() => handleStatusUpdate(apt._id, 'REJECTED')}
+                              className="text-xs bg-red-50 text-red-600 px-3 py-1.5 rounded-lg font-bold hover:bg-red-100 inline-flex items-center gap-1"
+                            >
+                              <XCircle size={14} /> Reject
+                            </button>
+                          </>
+                        )}
+
                         {(apt.status === 'ACCEPTED' || apt.status === 'ASSIGNED') && (
                           <>
                             <button

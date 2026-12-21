@@ -21,9 +21,12 @@ type Appointment = {
   appointmentType?: string;
   appointmentDate?: string;
   date?: string;
+  scheduledAt?: string;
   timeSlot?: string;
   status: string;
-  doctor?: { fullName?: string; specialty?: string };
+  reason?: string;
+  doctor?: { fullName?: string; specialty?: string; user?: { fullName?: string } };
+  healthcareWorker?: { user?: { fullName?: string; specialty?: string } };
   facility?: { name?: string };
 };
 
@@ -61,13 +64,10 @@ export default function PatientDashboard() {
 
   const onboardingComplete = Boolean(user?.onboardingComplete || onboardingRaw?.onboardingComplete);
 
-  // Auto-popup modal once when landing on dashboard with incomplete setup
   useEffect(() => {
     if (!onboardingComplete) {
       const dismissed = sessionStorage.getItem('mamacare_onboarding_modal_dismissed');
-      if (!dismissed) {
-        setShowPromptModal(true);
-      }
+      if (!dismissed) setShowPromptModal(true);
     }
   }, [onboardingComplete]);
 
@@ -111,43 +111,78 @@ export default function PatientDashboard() {
     });
   }, []);
 
+  const getDate = (a: Appointment) => a.scheduledAt || a.appointmentDate || a.date || '';
+
   const upcoming = appointments
     .filter((a) => ['PENDING', 'ASSIGNED', 'ACCEPTED'].includes(a.status))
-    .sort((a, b) => {
-      const da = new Date(a.appointmentDate || a.date || 0).getTime();
-      const db = new Date(b.appointmentDate || b.date || 0).getTime();
-      return da - db;
-    });
+    .sort((a, b) => new Date(getDate(a)).getTime() - new Date(getDate(b)).getTime());
+
   const nextAppointment = upcoming[0];
+
+  const getDoctorName = (a?: Appointment) =>
+    a?.healthcareWorker?.user?.fullName || a?.doctor?.fullName || a?.doctor?.user?.fullName || '';
 
   const weeksPregnant =
     latestGestationalAge ||
     (onboardingRaw?.weeksPregnant ? Number(onboardingRaw.weeksPregnant) : null);
 
   const badgeFor = (status: string) => {
-    if (status === 'ASSIGNED' || status === 'ACCEPTED') {
-      return <span className="px-2.5 py-1 rounded-full text-xs font-medium bg-[#E6F4F1] text-[#00765d]">Scheduled</span>;
-    }
     if (status === 'PENDING') {
-      return <span className="px-2.5 py-1 rounded-full text-xs font-medium bg-[#FFF7F0] text-[#E29A6A]">Pending</span>;
+      return (
+        <span className="px-2.5 py-1 rounded-full text-xs font-medium bg-[#FFF7F0] text-[#E29A6A]">
+          Pending doctor review
+        </span>
+      );
+    }
+    if (status === 'ASSIGNED' || status === 'ACCEPTED') {
+      return (
+        <span className="px-2.5 py-1 rounded-full text-xs font-medium bg-[#E6F4F1] text-[#00765d]">
+          Scheduled
+        </span>
+      );
+    }
+    if (status === 'REJECTED') {
+      return (
+        <span className="px-2.5 py-1 rounded-full text-xs font-medium bg-red-100 text-red-700">
+          Declined
+        </span>
+      );
     }
     if (status === 'ATTENDED') {
-      return <span className="px-2.5 py-1 rounded-full text-xs font-medium bg-green-100 text-green-700">Attended</span>;
+      return (
+        <span className="px-2.5 py-1 rounded-full text-xs font-medium bg-green-100 text-green-700">
+          Attended
+        </span>
+      );
     }
     if (status === 'MISSED') {
-      return <span className="px-2.5 py-1 rounded-full text-xs font-medium bg-red-100 text-red-700">Missed</span>;
+      return (
+        <span className="px-2.5 py-1 rounded-full text-xs font-medium bg-gray-100 text-gray-600">
+          Missed
+        </span>
+      );
     }
-    if (status === 'CANCELLED' || status === 'REJECTED') {
-      return <span className="px-2.5 py-1 rounded-full text-xs font-medium bg-gray-100 text-gray-500">Cancelled</span>;
+    if (status === 'CANCELLED') {
+      return (
+        <span className="px-2.5 py-1 rounded-full text-xs font-medium bg-gray-100 text-gray-500">
+          Cancelled
+        </span>
+      );
     }
-    return <span className="px-2.5 py-1 rounded-full text-xs font-medium bg-gray-100 text-gray-600">{status}</span>;
+    return (
+      <span className="px-2.5 py-1 rounded-full text-xs font-medium bg-gray-100 text-gray-600">
+        {status}
+      </span>
+    );
   };
 
   const handleCancel = async (id: string) => {
     if (!window.confirm('Cancel this appointment?')) return;
     try {
       await axiosClient.patch(`/appointments/${id}/cancel`);
-      setAppointments((prev) => prev.map((a) => (a._id === id ? { ...a, status: 'CANCELLED' } : a)));
+      setAppointments((prev) =>
+        prev.map((a) => (a._id === id ? { ...a, status: 'CANCELLED' } : a))
+      );
       toast.success('Appointment cancelled.');
     } catch (err: any) {
       toast.error(err.response?.data?.message || 'Could not cancel appointment.');
@@ -158,7 +193,18 @@ export default function PatientDashboard() {
     if (!val) return '—';
     const d = new Date(val);
     if (isNaN(d.getTime())) return val;
-    return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+    return d.toLocaleDateString('en-GB', {
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric',
+    });
+  };
+
+  const formatTime = (val?: string) => {
+    if (!val) return '';
+    const d = new Date(val);
+    if (isNaN(d.getTime())) return '';
+    return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   };
 
   const firstName = (user?.fullName || 'there').split(' ')[0];
@@ -228,9 +274,19 @@ export default function PatientDashboard() {
         <div className="hidden md:flex items-center justify-center w-44 h-44 bg-white/60 rounded-2xl">
           <svg viewBox="0 0 120 120" className="w-32 h-32 text-[#00765d]" fill="none">
             <circle cx="60" cy="60" r="50" fill="#E6F4F1" />
-            <path d="M40 75c0-11 9-20 20-20s20 9 20 20" stroke="currentColor" strokeWidth="4" strokeLinecap="round" />
+            <path
+              d="M40 75c0-11 9-20 20-20s20 9 20 20"
+              stroke="currentColor"
+              strokeWidth="4"
+              strokeLinecap="round"
+            />
             <circle cx="60" cy="44" r="11" stroke="currentColor" strokeWidth="4" />
-            <path d="M52 60c4 4 12 4 16 0" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
+            <path
+              d="M52 60c4 4 12 4 16 0"
+              stroke="currentColor"
+              strokeWidth="3"
+              strokeLinecap="round"
+            />
           </svg>
         </div>
       </div>
@@ -239,6 +295,7 @@ export default function PatientDashboard() {
       <div>
         <h2 className="text-lg font-bold text-[#004D40] mb-3">Your care schedule</h2>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {/* Next appointment */}
           <div className="bg-white rounded-2xl border border-[#E6F4F1] p-5">
             <div className="flex items-center gap-2 mb-3">
               <Calendar size={18} className="text-[#00765d]" />
@@ -248,18 +305,28 @@ export default function PatientDashboard() {
               <p className="text-sm text-gray-400">Loading...</p>
             ) : nextAppointment ? (
               <div className="space-y-2">
-                <p className="text-sm font-semibold text-gray-800">
-                  {nextAppointment.appointmentType || 'Appointment'}
-                </p>
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-sm font-semibold text-gray-800">
+                    {nextAppointment.appointmentType || 'Appointment'}
+                  </p>
+                  {badgeFor(nextAppointment.status)}
+                </div>
                 <p className="text-xs text-gray-500">
-                  {formatDate(nextAppointment.appointmentDate || nextAppointment.date)}
-                  {nextAppointment.timeSlot ? ` · ${nextAppointment.timeSlot}` : ''}
+                  {formatDate(getDate(nextAppointment))}
+                  {formatTime(getDate(nextAppointment))
+                    ? ` · ${formatTime(getDate(nextAppointment))}`
+                    : ''}
                 </p>
-                {nextAppointment.doctor?.fullName && (
-                  <p className="text-xs text-gray-500">Dr. {nextAppointment.doctor.fullName}</p>
+                {getDoctorName(nextAppointment) && (
+                  <p className="text-xs text-gray-500">Dr. {getDoctorName(nextAppointment)}</p>
                 )}
                 {nextAppointment.facility?.name && (
                   <p className="text-xs text-gray-500">{nextAppointment.facility.name}</p>
+                )}
+                {nextAppointment.status === 'PENDING' && (
+                  <p className="text-xs text-[#E29A6A] font-medium mt-1">
+                    Waiting for the doctor to accept your request.
+                  </p>
                 )}
               </div>
             ) : (
@@ -267,6 +334,7 @@ export default function PatientDashboard() {
             )}
           </div>
 
+          {/* Care reminders */}
           <div className="bg-white rounded-2xl border border-[#E6F4F1] p-5">
             <div className="flex items-center gap-2 mb-3">
               <Bell size={18} className="text-[#00765d]" />
@@ -281,7 +349,9 @@ export default function PatientDashboard() {
                     <span className="mt-1 w-1.5 h-1.5 rounded-full bg-[#E29A6A] shrink-0" />
                     <span>
                       {f.title || f.message || 'Follow-up reminder'}
-                      {(f.dueDate || f.date) ? ` · ${formatDate(f.dueDate || f.date)}` : ''}
+                      {f.dueDate || f.date
+                        ? ` · ${formatDate(f.dueDate || f.date)}`
+                        : ''}
                     </span>
                   </li>
                 ))}
@@ -374,10 +444,20 @@ export default function PatientDashboard() {
                     {a.reference ? ` · ${a.reference}` : ''}
                   </p>
                   <p className="text-xs text-gray-500 mt-0.5">
-                    {formatDate(a.appointmentDate || a.date)}
-                    {a.timeSlot ? ` · ${a.timeSlot}` : ''}
-                    {a.doctor?.fullName ? ` · Dr. ${a.doctor.fullName}` : ''}
+                    {formatDate(getDate(a))}
+                    {formatTime(getDate(a)) ? ` · ${formatTime(getDate(a))}` : ''}
+                    {getDoctorName(a) ? ` · Dr. ${getDoctorName(a)}` : ''}
                   </p>
+                  {a.status === 'PENDING' && (
+                    <p className="text-xs text-[#E29A6A] font-medium mt-1">
+                      Waiting for doctor confirmation.
+                    </p>
+                  )}
+                  {a.status === 'REJECTED' && (
+                    <p className="text-xs text-red-600 font-medium mt-1">
+                      The doctor declined this request. You can book another available slot.
+                    </p>
+                  )}
                 </div>
                 <div className="flex items-center gap-3">
                   {badgeFor(a.status)}

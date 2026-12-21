@@ -1,490 +1,279 @@
-import { useState, useEffect, useRef, useMemo } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
-  Search, Bell, Users, Calendar, AlertTriangle, Clock, Loader2, X,
+  Calendar,
+  Clock,
+  CheckCircle2,
+  AlertCircle,
+  Users,
+  ArrowRight,
+  Bell,
+  Activity,
 } from 'lucide-react';
-import axiosClient from '../api/axiosClient';
+import { getWorkerAppointments } from '../api/appointments';
 
 export default function OverviewPage() {
   const navigate = useNavigate();
   const [appointments, setAppointments] = useState<any[]>([]);
-  const [patients, setPatients] = useState<any[]>([]);
-  const [followUps, setFollowUps] = useState<any[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-
-  const [searchQuery, setSearchQuery] = useState('');
-  const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
-  const [readIds, setReadIds] = useState<string[]>(() => {
-    try {
-      return JSON.parse(localStorage.getItem('mamacare_read_notifs') || '[]');
-    } catch {
-      return [];
-    }
-  });
-  const dropdownRef = useRef<HTMLDivElement>(null);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    const fetchAll = async () => {
-      setIsLoading(true);
-      try {
-        const [aptRes, patRes, fuRes] = await Promise.allSettled([
-          axiosClient.get('/appointments/worker-appointments'),
-          axiosClient.get('/healthcare-workers/my-mothers'),
-          axiosClient.get('/follow-ups/worker'),
-        ]);
-        if (aptRes.status === 'fulfilled') setAppointments(aptRes.value.data.appointments || []);
-        if (patRes.status === 'fulfilled') setPatients(patRes.value.data.mothers || []);
-        if (fuRes.status === 'fulfilled') setFollowUps(fuRes.value.data.followUps || []);
-      } catch (error) {
-        console.error('Dashboard fetch failed:', error);
-      } finally {
-        setIsLoading(false);
-      }
-    };
-    fetchAll();
+    getWorkerAppointments()
+      .then((data) => {
+        setAppointments(data.appointments || []);
+      })
+      .catch(() => setAppointments([]))
+      .finally(() => setLoading(false));
   }, []);
 
-  useEffect(() => {
-    const onClick = (e: MouseEvent) => {
-      if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node)) {
-        setIsNotificationsOpen(false);
-      }
-    };
-    document.addEventListener('mousedown', onClick);
-    return () => document.removeEventListener('mousedown', onClick);
-  }, []);
-
-  const now = new Date();
-  const isToday = (dateStr: string) => {
-    const d = new Date(dateStr);
-    return (
-      d.getFullYear() === now.getFullYear() &&
-      d.getMonth() === now.getMonth() &&
-      d.getDate() === now.getDate()
-    );
-  };
-
-  const todaysAppointments = appointments.filter(
-    (a) => isToday(a.scheduledAt) && (a.status === 'ACCEPTED' || a.status === 'ASSIGNED')
-  );
-
-  // Stat card — upcoming confirmed appointments (replaces old "Pending follow-up" that counted ASSIGNED)
-  const upcomingConfirmed = appointments.filter((a) => a.status === 'ACCEPTED').length;
-
+  const pendingRequests = appointments.filter((a) => a.status === 'PENDING');
+  const confirmedUpcoming = appointments
+    .filter((a) => a.status === 'ACCEPTED' || a.status === 'ASSIGNED')
+    .sort((a, b) => new Date(a.scheduledAt).getTime() - new Date(b.scheduledAt).getTime());
+  const attendedCount = appointments.filter((a) => a.status === 'ATTENDED').length;
   const missedCount = appointments.filter((a) => a.status === 'MISSED').length;
+  const totalPatients = new Set(
+    appointments.map((a) => a.mother?._id).filter(Boolean)
+  ).size;
 
-  const upcoming = useMemo(
-    () =>
-      appointments
-        .filter((a) => ['ACCEPTED', 'ASSIGNED'].includes(a.status))
-        .sort(
-          (a, b) =>
-            new Date(a.scheduledAt).getTime() - new Date(b.scheduledAt).getTime()
-        )
-        .slice(0, 5),
-    [appointments]
-  );
+  const nextAppointment = confirmedUpcoming[0];
 
-  const fuDueToday = followUps.filter(
-    (f) => f.status === 'PENDING' && isToday(f.dueAt)
-  ).length;
-  const fuOverdue = followUps.filter(
-    (f) => f.status === 'PENDING' && new Date(f.dueAt) < now
-  ).length;
-  const fuCompleted = followUps.filter((f) => f.status === 'COMPLETED').length;
-
-  const q = searchQuery.trim().toLowerCase();
-
-  const filteredPatients = useMemo(() => {
-    if (!q) return patients;
-    return patients.filter(
-      (p: any) =>
-        (p.fullName || '').toLowerCase().includes(q) ||
-        (p.email || '').toLowerCase().includes(q) ||
-        (p.phone || '').toLowerCase().includes(q)
-    );
-  }, [patients, q]);
-
-  const filteredUpcoming = useMemo(() => {
-    if (!q) return upcoming;
-    return upcoming.filter(
-      (a: any) =>
-        (a.mother?.fullName || '').toLowerCase().includes(q) ||
-        (a.reason || '').toLowerCase().includes(q)
-    );
-  }, [upcoming, q]);
-
-  const notifications = useMemo(() => {
-    const list: { id: string; message: string; time: string; target: string }[] = [];
-
-    // Newly scheduled (assigned by facility admin — no approval needed)
-    appointments
-      .filter((a) => a.status === 'ACCEPTED' && new Date(a.scheduledAt) >= now)
-      .slice(0, 5)
-      .forEach((a) => {
-        list.push({
-          id: `new-${a._id}`,
-          message: `New appointment scheduled with ${a.mother?.fullName || 'a patient'}.`,
-          time: new Date(a.scheduledAt).toLocaleDateString(),
-          target: '/doctor/appointments',
-        });
-      });
-
-    // Today's appointments
-    todaysAppointments.slice(0, 3).forEach((a) => {
-      list.push({
-        id: `today-${a._id}`,
-        message: `Appointment today with ${a.mother?.fullName || 'a patient'} at ${new Date(a.scheduledAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}.`,
-        time: 'Today',
-        target: '/doctor/appointments',
-      });
-    });
-
-    // Missed — suggest follow-up
-    appointments.filter((a) => a.status === 'MISSED').slice(0, 3).forEach((a) => {
-      list.push({
-        id: `missed-${a._id}`,
-        message: `${a.mother?.fullName || 'A patient'} missed an appointment — consider scheduling a follow-up.`,
-        time: new Date(a.scheduledAt).toLocaleDateString(),
-        target: '/doctor/follow-up',
-      });
-    });
-
-    // Follow-ups due / overdue
-    followUps
-      .filter((f) => f.status === 'PENDING' && new Date(f.dueAt) <= now)
-      .slice(0, 3)
-      .forEach((f) => {
-        list.push({
-          id: `followup-${f._id}`,
-          message: `Follow-up for ${f.mother?.fullName || 'a patient'} is due — "${f.reason}".`,
-          time: new Date(f.dueAt).toLocaleDateString(),
-          target: '/doctor/follow-up',
-        });
-      });
-
-    return list.sort((a, b) => {
-      const aRead = readIds.includes(a.id);
-      const bRead = readIds.includes(b.id);
-      return aRead === bRead ? 0 : aRead ? 1 : -1;
-    });
-  }, [appointments, followUps, todaysAppointments, now, readIds]);
-
-  const unreadCount = notifications.filter((n) => !readIds.includes(n.id)).length;
-
-  const handleNotificationClick = (n: (typeof notifications)[number]) => {
-    const nextRead = Array.from(new Set([...readIds, n.id]));
-    setReadIds(nextRead);
-    localStorage.setItem('mamacare_read_notifs', JSON.stringify(nextRead));
-    setIsNotificationsOpen(false);
-    navigate(n.target);
-  };
-
-  const markAllRead = () => {
-    const ids = notifications.map((n) => n.id);
-    setReadIds(ids);
-    localStorage.setItem('mamacare_read_notifs', JSON.stringify(ids));
-  };
-
-  const getGreeting = () => {
-    const hour = new Date().getHours();
-    if (hour < 12) return 'Good morning';
-    if (hour < 18) return 'Good afternoon';
-    return 'Good evening';
-  };
-
-  const getStatusLabel = (status: string) => {
+  const statusBadge = (status: string) => {
     switch (status) {
-      case 'ACCEPTED': return 'Scheduled';
-      case 'ASSIGNED': return 'Scheduled';
-      case 'ATTENDED': return 'Attended';
-      case 'MISSED': return 'Missed';
-      case 'REJECTED': return 'Rejected';
-      case 'CANCELLED': return 'Cancelled';
-      default: return status;
-    }
-  };
-
-  const getStatusColor = (status: string) => {
-    switch (status) {
+      case 'PENDING':
+        return <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-orange-100 text-orange-700">Pending</span>;
       case 'ACCEPTED':
       case 'ASSIGNED':
-      case 'ATTENDED': return 'text-green-400';
-      case 'MISSED':
+        return <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-green-100 text-green-700">Scheduled</span>;
       case 'REJECTED':
-      case 'CANCELLED': return 'text-red-400';
-      default: return 'text-gray-400';
+        return <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-red-100 text-red-700">Rejected</span>;
+      case 'ATTENDED':
+        return <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-blue-100 text-blue-700">Attended</span>;
+      case 'MISSED':
+        return <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-gray-100 text-gray-600">Missed</span>;
+      case 'CANCELLED':
+        return <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-gray-100 text-gray-500">Cancelled</span>;
+      default:
+        return <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-gray-100 text-gray-600">{status}</span>;
     }
   };
 
-  const maskPhone = (phone: string) => {
-    if (!phone) return '—';
-    return phone.replace(/(\d{3})\d+(\d{3})/, '$1***$2');
+  const formatDate = (val?: string) => {
+    if (!val) return '—';
+    const d = new Date(val);
+    if (isNaN(d.getTime())) return val;
+    return d.toLocaleDateString('en-GB', {
+      weekday: 'short',
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric',
+    });
   };
 
+  const formatTime = (val?: string) => {
+    if (!val) return '';
+    const d = new Date(val);
+    if (isNaN(d.getTime())) return '';
+    return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  };
+
+  const recentAppointments = [...appointments]
+    .sort((a, b) => new Date(b.scheduledAt).getTime() - new Date(a.scheduledAt).getTime())
+    .slice(0, 5);
+
   return (
-    <div className="min-h-screen bg-[#E8F0EE] p-4 md:p-6 -m-4 md:-m-8">
-      <div className="max-w-[1600px] mx-auto">
-        <div className="bg-white rounded-2xl p-3 mb-6 flex items-center justify-end shadow-sm">
-          <div className="flex items-center gap-3">
-            <div className="relative hidden md:block">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={16} />
-              <input
-                type="text"
-                placeholder="Search patients, appointments..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="pl-9 pr-9 py-2 border border-gray-200 rounded-full text-sm w-64 focus:outline-none focus:ring-2 focus:ring-[#00765d]/30"
-              />
-              {searchQuery && (
-                <button
-                  type="button"
-                  onClick={() => setSearchQuery('')}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
-                >
-                  <X size={14} />
-                </button>
-              )}
-            </div>
-
-            <div className="relative" ref={dropdownRef}>
-              <button
-                onClick={() => setIsNotificationsOpen((v) => !v)}
-                className="w-9 h-9 flex items-center justify-center rounded-full hover:bg-gray-100 relative"
-              >
-                <Bell size={18} className="text-gray-600" />
-                {unreadCount > 0 && (
-                  <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-[16px] px-1 bg-red-500 text-white text-[10px] font-bold rounded-full flex items-center justify-center">
-                    {unreadCount > 9 ? '9+' : unreadCount}
-                  </span>
-                )}
-              </button>
-
-              {isNotificationsOpen && (
-                <div className="absolute right-0 mt-2 w-80 max-w-[calc(100vw-2rem)] bg-white rounded-xl shadow-xl border border-gray-200 z-50">
-                  <div className="p-4 border-b border-gray-100 flex items-center justify-between">
-                    <span className="font-bold text-gray-800">Notifications</span>
-                    {unreadCount > 0 && (
-                      <button
-                        onClick={markAllRead}
-                        className="text-xs font-medium text-[#00765d] hover:underline"
-                      >
-                        Mark all read
-                      </button>
-                    )}
-                  </div>
-                  <div className="max-h-72 overflow-y-auto">
-                    {notifications.length === 0 ? (
-                      <div className="p-6 text-center text-sm text-gray-500">
-                        No new notifications
-                      </div>
-                    ) : (
-                      notifications.map((n) => {
-                        const isRead = readIds.includes(n.id);
-                        return (
-                          <button
-                            key={n.id}
-                            onClick={() => handleNotificationClick(n)}
-                            className={`w-full text-left p-4 border-b border-gray-50 hover:bg-gray-50 transition-colors ${
-                              isRead ? 'opacity-60' : ''
-                            }`}
-                          >
-                            <div className="flex items-start gap-2">
-                              {!isRead && (
-                                <span className="mt-1.5 w-2 h-2 rounded-full bg-[#00765d] shrink-0" />
-                              )}
-                              <div className={`min-w-0 flex-1 ${isRead ? 'ml-4' : ''}`}>
-                                <p className="text-sm text-gray-800 leading-snug">{n.message}</p>
-                                <p className="text-xs text-gray-400 mt-1">{n.time}</p>
-                              </div>
-                            </div>
-                          </button>
-                        );
-                      })
-                    )}
-                  </div>
-                </div>
-              )}
-            </div>
-          </div>
+    <div className="max-w-[1200px] mx-auto space-y-6">
+      {/* HEADER */}
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div>
+          <h1 className="text-xl md:text-2xl font-bold text-gray-800">Doctor Dashboard</h1>
+          <p className="text-sm text-gray-500 mt-1">
+            Review booking requests, manage your schedule, and follow up with patients.
+          </p>
         </div>
+        <button
+          onClick={() => navigate('/doctor/appointments')}
+          className="inline-flex items-center gap-2 bg-[#00765d] hover:bg-[#00614d] text-white text-sm font-semibold px-5 py-2.5 rounded-lg transition-all"
+        >
+          View all appointments <ArrowRight size={16} />
+        </button>
+      </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-[1fr_360px] gap-6">
-          <div className="space-y-6">
+      {/* PENDING REQUESTS BANNER */}
+      {pendingRequests.length > 0 && (
+        <div className="bg-[#FFF7F0] border border-[#E29A6A]/40 rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+          <div className="flex items-start gap-3">
+            <span className="w-10 h-10 rounded-xl bg-white flex items-center justify-center text-[#E29A6A] shrink-0">
+              <Bell size={18} />
+            </span>
             <div>
-              <p className="text-xs text-gray-500 uppercase tracking-wider mb-1">Dashboard</p>
-              <h1 className="text-2xl md:text-3xl font-bold text-gray-900">{getGreeting()}</h1>
+              <h2 className="text-base font-bold text-[#004D40]">
+                {pendingRequests.length} appointment request{pendingRequests.length === 1 ? '' : 's'} waiting for you
+              </h2>
+              <p className="text-sm text-gray-600 mt-0.5">
+                Accept or reject patient bookings so their schedules are confirmed.
+              </p>
             </div>
+          </div>
+          <button
+            onClick={() => navigate('/doctor/appointments')}
+            className="shrink-0 bg-[#00765d] hover:bg-[#00614d] text-white text-sm font-semibold px-5 py-2.5 rounded-lg transition-all flex items-center gap-1.5"
+          >
+            Review requests <ArrowRight size={16} />
+          </button>
+        </div>
+      )}
 
-            {isLoading ? (
-              <div className="bg-white rounded-2xl p-12 flex justify-center">
-                <Loader2 className="animate-spin text-[#00765d]" size={32} />
-              </div>
-            ) : (
-              <>
-                <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-                  <div className="bg-[#00765d] text-white rounded-2xl p-5 flex flex-col justify-between min-h-[140px]">
-                    <div className="w-8 h-8 bg-white/20 rounded-full flex items-center justify-center">
-                      <Users size={16} />
-                    </div>
-                    <div>
-                      <p className="text-xs opacity-80 mb-1">Total Mothers</p>
-                      <p className="text-3xl font-bold">{patients.length}</p>
-                    </div>
-                  </div>
-                  <div className="bg-[#00765d] text-white rounded-2xl p-5 flex flex-col justify-between min-h-[140px]">
-                    <div className="w-8 h-8 bg-white/20 rounded-full flex items-center justify-center">
-                      <Calendar size={16} />
-                    </div>
-                    <div>
-                      <p className="text-xs opacity-80 mb-1">Appointments Today</p>
-                      <p className="text-3xl font-bold">{todaysAppointments.length}</p>
-                    </div>
-                  </div>
-                  <div className="bg-[#00765d] text-white rounded-2xl p-5 flex flex-col justify-between min-h-[140px]">
-                    <div className="w-8 h-8 bg-white/20 rounded-full flex items-center justify-center">
-                      <AlertTriangle size={16} />
-                    </div>
-                    <div>
-                      <p className="text-xs opacity-80 mb-1">Missed Appointments</p>
-                      <p className="text-3xl font-bold">{missedCount}</p>
-                    </div>
-                  </div>
-                  <div className="bg-[#00765d] text-white rounded-2xl p-5 flex flex-col justify-between min-h-[140px]">
-                    <div className="w-8 h-8 bg-white/20 rounded-full flex items-center justify-center">
-                      <Clock size={16} />
-                    </div>
-                    <div>
-                      <p className="text-xs opacity-80 mb-1">Upcoming confirmed</p>
-                      <p className="text-3xl font-bold">{upcomingConfirmed}</p>
-                    </div>
-                  </div>
-                </div>
+      {/* STAT CARDS */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="bg-white p-5 rounded-2xl border border-gray-100 shadow-sm">
+          <div className="w-11 h-11 rounded-full bg-orange-50 flex items-center justify-center text-orange-600 mb-3">
+            <AlertCircle size={22} />
+          </div>
+          <p className="text-sm font-medium text-gray-500">Pending requests</p>
+          <p className="text-3xl font-bold text-gray-900 mt-1">
+            {loading ? '-' : pendingRequests.length}
+          </p>
+          <p className="text-xs text-gray-400 mt-1">Awaiting your decision</p>
+        </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-[1fr_320px] gap-5">
-                  <div className="bg-[#004D40] text-white rounded-2xl p-5">
-                    <h3 className="font-bold text-sm mb-3">Upcoming Appointments</h3>
-                    {filteredUpcoming.length === 0 ? (
-                      <p className="text-xs text-white/70 py-4">
-                        {q ? 'No matching appointments.' : 'No upcoming appointments.'}
-                      </p>
-                    ) : (
-                      <table className="w-full text-left text-xs">
-                        <thead>
-                          <tr className="text-white/70 border-b border-white/10">
-                            <th className="py-2 font-medium">Patient</th>
-                            <th className="py-2 font-medium">Appointment</th>
-                            <th className="py-2 font-medium">Time</th>
-                            <th className="py-2 font-medium text-right">Status</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {filteredUpcoming.map((apt) => (
-                            <tr key={apt._id} className="border-b border-white/5 last:border-0">
-                              <td className="py-2 truncate max-w-[120px]">
-                                {apt.mother?.fullName || 'Unknown'}
-                              </td>
-                              <td className="py-2 truncate max-w-[120px]">{apt.reason || '—'}</td>
-                              <td className="py-2 whitespace-nowrap">
-                                {new Date(apt.scheduledAt).toLocaleTimeString([], {
-                                  hour: '2-digit',
-                                  minute: '2-digit',
-                                })}
-                              </td>
-                              <td className="py-2 text-right">
-                                <span className={getStatusColor(apt.status)}>
-                                  {getStatusLabel(apt.status)}
-                                </span>
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    )}
-                  </div>
+        <div className="bg-white p-5 rounded-2xl border border-gray-100 shadow-sm">
+          <div className="w-11 h-11 rounded-full bg-green-50 flex items-center justify-center text-green-600 mb-3">
+            <Calendar size={22} />
+          </div>
+          <p className="text-sm font-medium text-gray-500">Upcoming confirmed</p>
+          <p className="text-3xl font-bold text-gray-900 mt-1">
+            {loading ? '-' : confirmedUpcoming.length}
+          </p>
+          <p className="text-xs text-gray-400 mt-1">Scheduled with patients</p>
+        </div>
 
-                  <div className="bg-[#E29A6A] rounded-2xl p-4 flex flex-col">
-                    <h3 className="font-bold text-gray-900 text-sm mb-3 text-center">
-                      Follow-up overview
-                    </h3>
-                    <div className="space-y-2 flex-1">
-                      <div className="bg-white rounded-lg px-3 py-2 flex items-center justify-between">
-                        <span className="text-xs text-gray-800">Follow-ups due today</span>
-                        <div className="flex items-center gap-2">
-                          <span className="text-xs font-bold text-gray-800 bg-gray-100 px-2 py-0.5 rounded-full">
-                            {fuDueToday}
-                          </span>
-                          <span className="w-2 h-2 rounded-full bg-yellow-400" />
-                        </div>
-                      </div>
-                      <div className="bg-white rounded-lg px-3 py-2 flex items-center justify-between">
-                        <span className="text-xs text-gray-800">Overdue follow-ups</span>
-                        <div className="flex items-center gap-2">
-                          <span className="text-xs font-bold text-gray-800 bg-gray-100 px-2 py-0.5 rounded-full">
-                            {fuOverdue}
-                          </span>
-                          <span className="w-2 h-2 rounded-full bg-red-500" />
-                        </div>
-                      </div>
-                      <div className="bg-white rounded-lg px-3 py-2 flex items-center justify-between">
-                        <span className="text-xs text-gray-800">Completed follow-ups</span>
-                        <div className="flex items-center gap-2">
-                          <span className="text-xs font-bold text-gray-800 bg-gray-100 px-2 py-0.5 rounded-full">
-                            {fuCompleted}
-                          </span>
-                          <span className="w-2 h-2 rounded-full bg-green-500" />
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </>
-            )}
+        <div className="bg-white p-5 rounded-2xl border border-gray-100 shadow-sm">
+          <div className="w-11 h-11 rounded-full bg-blue-50 flex items-center justify-center text-blue-600 mb-3">
+            <CheckCircle2 size={22} />
+          </div>
+          <p className="text-sm font-medium text-gray-500">Attended</p>
+          <p className="text-3xl font-bold text-gray-900 mt-1">
+            {loading ? '-' : attendedCount}
+          </p>
+          <p className="text-xs text-gray-400 mt-1">
+            {missedCount} missed
+          </p>
+        </div>
+
+        <div className="bg-white p-5 rounded-2xl border border-gray-100 shadow-sm">
+          <div className="w-11 h-11 rounded-full bg-purple-50 flex items-center justify-center text-purple-600 mb-3">
+            <Users size={22} />
+          </div>
+          <p className="text-sm font-medium text-gray-500">Patients seen</p>
+          <p className="text-3xl font-bold text-gray-900 mt-1">
+            {loading ? '-' : totalPatients}
+          </p>
+          <p className="text-xs text-gray-400 mt-1">Unique patients booked</p>
+        </div>
+      </div>
+
+      {/* NEXT APPOINTMENT + QUICK STATS */}
+      <div className="grid grid-cols-1 lg:grid-cols-[1fr_320px] gap-4">
+        <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-6">
+          <div className="flex items-center gap-2 mb-4">
+            <Calendar size={18} className="text-[#00765d]" />
+            <h2 className="text-base font-bold text-gray-800">Next confirmed appointment</h2>
           </div>
 
-          <div className="bg-[#004D40] text-white rounded-2xl p-5">
-            <div className="flex items-center justify-between mb-4">
-              <h3 className="font-bold text-sm">Patients</h3>
-              {q && (
-                <span className="text-[11px] text-white/70">
-                  {filteredPatients.length} of {patients.length}
-                </span>
-              )}
+          {loading ? (
+            <p className="text-sm text-gray-400">Loading...</p>
+          ) : nextAppointment ? (
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+              <div className="space-y-1.5">
+                <p className="text-lg font-bold text-[#004D40]">
+                  {nextAppointment.mother?.fullName || 'Patient'}
+                </p>
+                <p className="text-sm text-gray-600 flex items-center gap-1.5">
+                  <Calendar size={14} /> {formatDate(nextAppointment.scheduledAt)}
+                </p>
+                <p className="text-sm text-gray-600 flex items-center gap-1.5">
+                  <Clock size={14} /> {formatTime(nextAppointment.scheduledAt)}
+                </p>
+                <p className="text-xs text-gray-500 mt-1">
+                  {nextAppointment.reason || 'Consultation'}
+                </p>
+              </div>
+              <div className="flex flex-col items-start sm:items-end gap-2">
+                {statusBadge(nextAppointment.status)}
+                <button
+                  onClick={() => navigate('/doctor/appointments')}
+                  className="text-xs font-semibold text-[#00765d] hover:underline"
+                >
+                  View details →
+                </button>
+              </div>
             </div>
-            {isLoading ? (
-              <div className="flex justify-center py-8">
-                <Loader2 className="animate-spin text-white/60" size={24} />
-              </div>
-            ) : filteredPatients.length === 0 ? (
-              <p className="text-xs text-white/70 py-4">
-                {q ? 'No patients match your search.' : 'No patients assigned yet.'}
-              </p>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs">
-                  <thead>
-                    <tr className="text-white/70 border-b border-white/10">
-                      <th className="py-2 font-medium">Mother</th>
-                      <th className="py-2 font-medium">Phone</th>
-                      <th className="py-2 font-medium text-right">Status</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {filteredPatients.slice(0, 10).map((p: any) => (
-                      <tr key={p._id} className="border-b border-white/5 last:border-0">
-                        <td className="py-2 truncate max-w-[120px]">{p.fullName || '—'}</td>
-                        <td className="py-2 whitespace-nowrap">{maskPhone(p.phone)}</td>
-                        <td className="py-2 text-right">
-                          <span className="text-green-400">Active</span>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
+          ) : (
+            <div className="bg-[#F7FAF9] rounded-xl p-5 text-sm text-gray-600">
+              No confirmed appointments scheduled yet.
+              {pendingRequests.length > 0
+                ? ' Accept pending requests to start filling your schedule.'
+                : ' New patient bookings will appear here.'}
+            </div>
+          )}
+        </div>
+
+        <div className="bg-[#004D40] text-white rounded-2xl p-6 flex flex-col justify-between">
+          <div className="w-11 h-11 rounded-full bg-white/20 flex items-center justify-center mb-4">
+            <Activity size={22} />
+          </div>
+          <div>
+            <p className="text-sm opacity-80">Practice status</p>
+            <p className="text-xl font-bold mt-1 flex items-center gap-2">
+              <span className="w-3 h-3 bg-green-400 rounded-full animate-pulse" /> Active
+            </p>
+            <p className="text-xs opacity-70 mt-1">
+              Patients can book you when you're marked available and within your working hours.
+            </p>
           </div>
         </div>
+      </div>
+
+      {/* RECENT APPOINTMENTS */}
+      <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
+        <div className="p-5 border-b border-gray-100 flex items-center justify-between">
+          <h2 className="text-base font-bold text-gray-800">Recent appointments</h2>
+          <button
+            onClick={() => navigate('/doctor/appointments')}
+            className="text-xs font-semibold text-[#00765d] hover:underline"
+          >
+            See all
+          </button>
+        </div>
+
+        {loading ? (
+          <div className="p-8 text-center text-sm text-gray-400">Loading...</div>
+        ) : recentAppointments.length === 0 ? (
+          <div className="p-8 text-center text-sm text-gray-500">
+            No appointments yet.
+          </div>
+        ) : (
+          <div className="divide-y divide-gray-50">
+            {recentAppointments.map((apt) => (
+              <div
+                key={apt._id}
+                className="p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 hover:bg-gray-50/50"
+              >
+                <div className="min-w-0">
+                  <p className="text-sm font-semibold text-[#004D40] truncate">
+                    {apt.mother?.fullName || 'Patient'}
+                  </p>
+                  <p className="text-xs text-gray-500">
+                    {formatDate(apt.scheduledAt)} · {formatTime(apt.scheduledAt)}
+                    {apt.reason ? ` · ${apt.reason}` : ''}
+                  </p>
+                </div>
+                <div className="shrink-0">{statusBadge(apt.status)}</div>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
     </div>
   );
