@@ -40,6 +40,23 @@ function calculateAge(dob: string): number | null {
   return age >= 0 && age <= 120 ? age : null;
 }
 
+function normalizeState(st?: string): string {
+  if (!st) return '';
+  return st
+    .toLowerCase()
+    .replace(/^fct\s*-\s*/i, '')
+    .replace(/\s+state$/i, '')
+    .trim();
+}
+
+function normalizeLgaName(v?: string): string {
+  if (!v) return '';
+  return v
+    .toLowerCase()
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 function normalizeFacility(f: any): FacilityOption {
   const addrObj = typeof f?.address === 'object' && f?.address !== null ? f.address : null;
   const city = String(f?.city || addrObj?.city || addrObj?.lga || '');
@@ -134,7 +151,7 @@ export default function PatientProfile() {
       .finally(() => setIsLoading(false));
   }, []);
 
-  // Fetch all active facilities once (client-side LGA grouping)
+  // Fetch all active facilities once
   useEffect(() => {
     let cancelled = false;
     setLoadingFacilities(true);
@@ -162,28 +179,34 @@ export default function PatientProfile() {
   // Rank facilities strictly by LGA within the patient's state:
   // same LGA -> closest LGAs (neighboring in LGA list) -> other LGAs in state -> outside state (only if state has none)
   const rankedFacilities = useMemo<FacilityOption[]>(() => {
-    const lLower = (formData.lga || '').toLowerCase().trim();
-    const sLower = (formData.state || '').toLowerCase().trim();
-    const lgaList: string[] = getLgasForState(formData.state);
-    const lgaListLower = lgaList.map((x) => x.toLowerCase());
-    const patientLgaIdx = lLower ? lgaListLower.indexOf(lLower) : -1;
+    const sNorm = normalizeState(formData.state);
+    const lNorm = normalizeLgaName(formData.lga);
+    const stateLgaList: string[] = getLgasForState(formData.state);
+    const stateLgaLower = stateLgaList.map((x) => normalizeLgaName(x));
+    const patientLgaIdx = lNorm ? stateLgaLower.indexOf(lNorm) : -1;
+
+    if (!sNorm && !lNorm) {
+      return [...allFacilities]
+        .map((f) => ({ ...f, proximity: undefined, distance: 0 }))
+        .sort((a, b) => a.name.localeCompare(b.name));
+    }
 
     const enriched: FacilityOption[] = allFacilities.map((f) => {
-      const fCity = (f.city || '').toLowerCase();
-      const fLga = (f.lga || '').toLowerCase();
-      const fState = (f.state || '').toLowerCase();
+      const fCityNorm = normalizeLgaName(f.city);
+      const fLgaNorm = normalizeLgaName(f.lga);
+      const fStateNorm = normalizeState(f.state);
 
-      const sameLga = Boolean(lLower) && (fCity === lLower || fLga === lLower);
+      const sameLga =
+        Boolean(lNorm) && (fCityNorm === lNorm || fLgaNorm === lNorm);
       const sameState =
-        Boolean(sLower) &&
-        (fState === sLower || fState.includes(sLower) || sLower.includes(fState));
+        Boolean(sNorm) && Boolean(fStateNorm) && fStateNorm === sNorm;
 
       if (sameLga) {
         return { ...f, proximity: 'same_lga', distance: 0 };
       }
       if (sameState) {
-        const facLga = fLga || fCity;
-        const facIdx = patientLgaIdx >= 0 ? lgaListLower.indexOf(facLga) : -1;
+        const facLga = fLgaNorm || fCityNorm;
+        const facIdx = patientLgaIdx >= 0 ? stateLgaLower.indexOf(facLga) : -1;
         const distance = facIdx >= 0 ? Math.abs(facIdx - patientLgaIdx) : 999;
         return {
           ...f,
@@ -194,8 +217,8 @@ export default function PatientProfile() {
       return { ...f, proximity: 'outside_state', distance: 9999 };
     });
 
-    const stateOnly = enriched.filter((f) => f.proximity !== 'outside_state');
-    const useList = stateOnly.length > 0 ? stateOnly : enriched;
+    const inState = enriched.filter((f) => f.proximity !== 'outside_state');
+    const useList = inState.length > 0 ? inState : enriched;
 
     const order: Record<string, number> = {
       same_lga: 0,
