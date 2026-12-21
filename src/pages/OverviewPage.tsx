@@ -17,6 +17,34 @@ export default function OverviewPage() {
   const [appointments, setAppointments] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
 
+  const storedUser = (() => {
+    try {
+      return JSON.parse(localStorage.getItem('mamacare_user') || '{}');
+    } catch {
+      return {};
+    }
+  })();
+
+  const [doctorName, setDoctorName] = useState<string>(storedUser?.fullName || 'Doctor');
+
+  // Keep name in sync if profile is edited elsewhere
+  useEffect(() => {
+    const sync = () => {
+      try {
+        const u = JSON.parse(localStorage.getItem('mamacare_user') || '{}');
+        if (u?.fullName) setDoctorName(u.fullName);
+      } catch {
+        // ignore
+      }
+    };
+    window.addEventListener('mamacare:user-updated', sync);
+    window.addEventListener('storage', sync);
+    return () => {
+      window.removeEventListener('mamacare:user-updated', sync);
+      window.removeEventListener('storage', sync);
+    };
+  }, []);
+
   useEffect(() => {
     getWorkerAppointments()
       .then((data) => {
@@ -37,6 +65,20 @@ export default function OverviewPage() {
   ).size;
 
   const nextAppointment = confirmedUpcoming[0];
+
+  const greeting = (() => {
+    const hour = new Date().getHours();
+    if (hour < 12) return 'Good morning';
+    if (hour < 17) return 'Good afternoon';
+    return 'Good evening';
+  })();
+
+  // Show "Dr. FirstName" or full name if single word
+  const displayName = doctorName
+    ? doctorName.toLowerCase().startsWith('dr')
+      ? doctorName
+      : doctorName
+    : 'Doctor';
 
   const statusBadge = (status: string) => {
     switch (status) {
@@ -83,17 +125,19 @@ export default function OverviewPage() {
 
   return (
     <div className="max-w-[1200px] mx-auto space-y-6">
-      {/* HEADER */}
+      {/* GREETING HEADER */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <h1 className="text-xl md:text-2xl font-bold text-gray-800">Doctor Dashboard</h1>
+          <h1 className="text-xl md:text-2xl font-bold text-gray-800">
+            {greeting}, {displayName}
+          </h1>
           <p className="text-sm text-gray-500 mt-1">
             Review booking requests, manage your schedule, and follow up with patients.
           </p>
         </div>
         <button
           onClick={() => navigate('/doctor/appointments')}
-          className="inline-flex items-center gap-2 bg-[#00765d] hover:bg-[#00614d] text-white text-sm font-semibold px-5 py-2.5 rounded-lg transition-all"
+          className="inline-flex items-center gap-2 bg-[#00765d] hover:bg-[#00614d] text-white text-sm font-semibold px-5 py-2.5 rounded-lg transition-all shrink-0"
         >
           View all appointments <ArrowRight size={16} />
         </button>
@@ -173,7 +217,7 @@ export default function OverviewPage() {
         </div>
       </div>
 
-      {/* NEXT APPOINTMENT + QUICK STATS */}
+      {/* NEXT APPOINTMENT + STATUS */}
       <div className="grid grid-cols-1 lg:grid-cols-[1fr_320px] gap-4">
         <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-6">
           <div className="flex items-center gap-2 mb-4">
