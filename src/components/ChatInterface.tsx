@@ -4,6 +4,7 @@ import { toast } from 'sonner';
 import { getMyConversations, getConversationMessages, sendMessage } from '../api/messaging';
 import { connectSocket, getSocket } from '../api/socket';
 import { openWhatsApp } from '../utils/whatsapp';
+import axiosClient from '../api/axiosClient';
 
 export default function ChatInterface() {
   const [conversations, setConversations] = useState<any[]>([]);
@@ -19,6 +20,9 @@ export default function ChatInterface() {
   const [isSending, setIsSending] = useState(false);
   const [debugVisible, setDebugVisible] = useState(false);
 
+  // Fallback map of patient names (fetched by doctor)
+  const [patientNamesById, setPatientNamesById] = useState<Record<string, string>>({});
+
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const typingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -29,11 +33,28 @@ export default function ChatInterface() {
   const currentUserId = currentUser?.id ? String(currentUser.id) : null;
   const isPatient = currentUser?.role === 'MOTHER';
 
-  // Resolve the partner's display name:
-  // - Patient sees the doctor as "Dr. <Full Name>"
-  // - Doctor sees the patient's full name
-  const getChatPartnerName = (conv: any) => {
+  // Doctor: fetch his own mothers (scoped by appointments) to get names even if conversations aren't populated
+  useEffect(() => {
+    if (isPatient) return;
+    axiosClient
+      .get('/healthcare-workers/my-mothers')
+      .then((res: any) => {
+        const list = res.data?.mothers || res.data?.data || [];
+        const map: Record<string, string> = {};
+        (Array.isArray(list) ? list : []).forEach((m: any) => {
+          if (m?._id && m?.fullName) map[String(m._id)] = m.fullName;
+        });
+        setPatientNamesById(map);
+      })
+      .catch(() => {
+        // ignore; individual conversations may still carry names
+      });
+  }, [isPatient]);
+
+  // Resolve partner name across all possible shapes
+  const getChatPartnerName = (conv: any): string => {
     if (!conv) return 'User';
+
     if (isPatient) {
       const docName =
         conv.healthcareWorker?.user?.fullName ||
@@ -42,13 +63,24 @@ export default function ChatInterface() {
       const clean = String(docName).replace(/^dr\.?\s+/i, '');
       return `Dr. ${clean}`;
     }
-    const patientName =
-      conv.mother?.fullName ||
-      conv.patient?.fullName ||
+
+    // Doctor viewing patient
+    const rawMother = conv.mother || conv.patient || null;
+    const motherObj = typeof rawMother === 'object' && rawMother !== null ? rawMother : null;
+    const motherId = motherObj?._id || motherObj?.id || (typeof rawMother === 'string' ? rawMother : null);
+
+    const nameFromConversation =
+      motherObj?.fullName ||
+      conv.patientName ||
       conv.motherName ||
-      (typeof conv.mother === 'string' ? '' : '') ||
-      'Patient';
-    return patientName;
+      conv.participantName ||
+      '';
+
+    if (nameFromConversation) return String(nameFromConversation);
+    if (motherId && patientNamesById[String(motherId)]) {
+      return patientNamesById[String(motherId)];
+    }
+    return 'Patient';
   };
 
   const getChatPartnerPhone = (conv: any): string | null => {
@@ -56,7 +88,8 @@ export default function ChatInterface() {
     if (isPatient) {
       return conv.healthcareWorker?.user?.phone || conv.healthcareWorker?.phone || null;
     }
-    return conv.mother?.phone || conv.patient?.phone || null;
+    const m = conv.mother || conv.patient;
+    return (typeof m === 'object' && m?.phone) || conv.patientPhone || null;
   };
 
   const getPartnerId = (conv: any): string | null => {
@@ -66,8 +99,7 @@ export default function ChatInterface() {
       const w = conv.healthcareWorker;
       raw = w?.user?._id || w?.user?.id || w?.user || (w && typeof w === 'object' && w.fullName ? w._id : w);
     } else {
-      const m = conv.mother;
-      raw = m?._id || m?.id || m || null;
+      raw = conv.mother?._id || conv.mother?.id || conv.mother || conv.patient?._id || conv.patient || null;
     }
     if (!raw) return null;
     if (typeof raw === 'object') return String(raw._id || raw.id || '');
@@ -117,6 +149,10 @@ export default function ChatInterface() {
     try {
       const data = await getConversationMessages(conversation._id);
       setMessages(data.messages || []);
+      // If backend returned a populated conversation with mother, refresh the active conv
+      if (data.conversation) {
+        setActiveConversation((prev: any) => ({ ...prev, ...data.conversation }));
+      }
     } catch (error) {
       console.error('Failed to fetch messages', error);
     } finally {
@@ -190,7 +226,7 @@ export default function ChatInterface() {
         const data = await getConversationMessages(conversationId);
         setMessages(data.messages || []);
       } catch {
-        // ignore polling errors
+        // ignore
       }
     }, 10000);
     return () => {
@@ -267,9 +303,7 @@ export default function ChatInterface() {
       : `Hello ${partnerName}, this is your care team from MamaCare+. I'm following up regarding your maternal care.`;
 
     const opened = openWhatsApp(partnerPhone, message);
-    if (!opened) {
-      toast.error('Invalid phone number for WhatsApp.');
-    }
+    if (!opened) toast.error('Invalid phone number for WhatsApp.');
   };
 
   const showWhatsApp = Boolean(partnerPhone);
@@ -312,9 +346,7 @@ export default function ChatInterface() {
                   >
                     <div className="flex justify-between items-center mb-1">
                       <div className="flex items-center gap-2 min-w-0">
-                        <span className="font-semibold text-gray-800 text-sm truncate">
-                          {name}
-                        </span>
+                        <span className="font-semibold text-gray-800 text-sm truncate">{name}</span>
                         {online && <span className="w-2 h-2 bg-green-500 rounded-full shrink-0" />}
                       </div>
                       <span className="text-[10px] text-gray-400 whitespace-nowrap">
@@ -396,7 +428,7 @@ export default function ChatInterface() {
                     const isMe = msg.sender?._id === currentUser?.id || msg.sender === currentUser?.id;
                     const senderName = isMe
                       ? currentUser?.fullName || 'You'
-                      : getChatPartnerName(activeConversation);
+                      : msg.sender?.fullName || getChatPartnerName(activeConversation);
                     return (
                       <div
                         key={msg._id || index}
@@ -456,7 +488,6 @@ export default function ChatInterface() {
                             <Reply size={14} />
                           </button>
                         </div>
-                        {/* Show sender name on incoming messages when doctor is viewing */}
                         {!isMe && !isPatient && (
                           <span className="text-[11px] text-gray-400 mt-1 ml-1">{senderName}</span>
                         )}
@@ -542,24 +573,16 @@ export default function ChatInterface() {
               <div><span className="text-gray-400">partner name:</span> {partnerName || 'null'}</div>
               <div><span className="text-gray-400">partner phone:</span> {partnerPhone || 'null'}</div>
               <div>
+                <span className="text-gray-400">patientNamesById keys:</span>{' '}
+                {Object.keys(patientNamesById).length}
+              </div>
+              <div>
                 <span className="text-gray-400">onlineUsers ({onlineUsers.size}):</span>{' '}
                 {[...onlineUsers].join(', ') || '—'}
               </div>
               <div>
                 <span className="text-gray-400">typingUsers ({typingUsers.size}):</span>{' '}
                 {[...typingUsers].join(', ') || '—'}
-              </div>
-              <div>
-                <span className="text-gray-400">partnerIsOnline:</span>{' '}
-                <span className={partnerIsOnline ? 'text-green-400' : 'text-red-400'}>
-                  {String(partnerIsOnline)}
-                </span>
-              </div>
-              <div>
-                <span className="text-gray-400">partnerIsTyping:</span>{' '}
-                <span className={partnerIsTyping ? 'text-green-400' : 'text-red-400'}>
-                  {String(partnerIsTyping)}
-                </span>
               </div>
             </div>
           </div>
